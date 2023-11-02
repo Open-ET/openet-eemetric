@@ -1,6 +1,6 @@
 [project]
 name = "openet-eemetric"
-version = "0.20.26"
+version = "0.20.30"
 authors = [
   { name = "Peter ReVelle", email = "prevelle@gmail.com" },
   # { name = "Rick Allen", email = "" },

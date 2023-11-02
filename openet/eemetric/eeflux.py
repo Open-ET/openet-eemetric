@@ -25,6 +25,8 @@ from . import soil_heat_flux
 from . import etrf_et24
 from . import lapsed_surface_regions
 from numbers import Number
+# CGM - Uncommenting this will cause a circular import!
+# from .__init__ import __version__
 
 
 def lazy_property(fn):
@@ -54,20 +56,26 @@ class EEFlux(object):
     _LANDSAT_BANDS = ['blue', 'green', 'red', 'nir', 'swir1', 'thermal', 'swir2']
     _SOIL_WATER_BALANCE_SPINNING_DAYS = 10
     _CROP_TYPE_COLL_ID = 'projects/openet/crop_type/v2021a'
+    # _SOIL_EMIS_COLL_ID = 'projects/earthengine-legacy/assets/projects/openet/soil_emissivity/aster/landsat/v1'
 
     # Current standard default values used for toggles and coefficients
+    # Pixel selection algorithm: static (fixed rating targets) or dynamic (targets adapted to scene)
     _PIXEL_SELECTION = 'dynamic'
+    # Ts model: 'tall_vegetation' (tall vegetation and min_albedo), 'min_albedo' (adjust for min albedo only), 'default'
     _TS_MODEL = 'tall_vegetation'
-    _LAPSE_FLAT = 3.0
-    _LAPSE_MTN = 6.5
-    _CZOM_ADJ = 0.5
-    _WIND_ADJ = 0.5
-    _LEEWARD_ADJ = 1.0
-    _CPSI_COEFF = 1.0
-    _TALL_CROPS_TOGGLE = 1
-    _TALL_CROPS_ZOM_TOGGLE = 1
-    _SPATIAL_DELAPSING = True
-    _CONUS_ONLY = True  # Composite weather data for CONUS only
+    _LAPSE_FLAT = 3.0  # Flat lapse rate
+    _LAPSE_MTN = 6.5  # Mountain lapse rate
+    _CZOM_ADJ = 0.5   # Zom adjustment coefficient in mountains (0 - 1)
+    _WIND_ADJ = 0.5   # Wind adjustment coefficient in mountains (0 - 1)
+    _LEEWARD_ADJ = 1.0  # Leeward wind adjustment coefficient in mountains (0 - 1)
+    _CPSI_COEFF = 1.0  # Scaling coefficient applied to buoyancy adjustment in mountains
+    _TALL_CROPS_TOGGLE = 1  # Toggle to enable (1) identification of tall crops to apply tall vegetation adjustments
+    _TALL_CROPS_ZOM_TOGGLE = 1  # Toggle to enable (1) zom equation for tall crops using Perrier function
+    _SPATIAL_DELAPSING = True  # Enable (True) spatial lapsing pre-processing / conditioning of Ts prior to calibration
+    _CONUS_ONLY = True  # Enable (True) composite weather data for CONUS only and use smoothed soil emissivity collection
+    _C2_LST_CORRECT = True  # Enable (True) C2 LST correction to recalculate LST
+    _COPY_ANCHOR_PIXELS = False  # Enable (True) to copy anchor pixels from matching scene in previous collection
+    _PREVIOUS_COLLECTION_ID = 'projects/openet/eemetric/landsat/c02'  # Default collection id to copy anchor pixels from
 
     _COLLECTION_METHODS = {
         'LANDSAT/LC08/C01/T1_RT': 'from_landsat_c1',
@@ -86,10 +94,10 @@ class EEFlux(object):
 
     # Allowed keyword arguments that can be passed during initialization
     _ALLOWED_ARGS = {'_image_raw', '_image', '_toa_image', '_date', '_dem', '_instant_air_temperature',
-                     '_instant_specific_humidity', '_instant_wind_speed_u', '_instant_wind_speed_v',
-                     '_instant_incoming_sw_clear_sky', '_daily_weather_series_user', '_land_use', '_land_use_mode',
-                     '_surface_reflectance', '_albedo', '_ndvi', '_net_radiation', '_soil_heat_flux',
-                     '_surface_temperature', '_daily_evaporation_bare_soil', '_aerodynamic_roughness',
+                     '_instant_reference_etr', '_instant_specific_humidity', '_instant_wind_speed_u',
+                     '_instant_wind_speed_v', '_instant_incoming_sw_clear_sky', '_daily_weather_series_user',
+                     '_land_use', '_land_use_mode', '_surface_reflectance', '_albedo', '_ndvi', '_net_radiation',
+                     '_soil_heat_flux', '_surface_temperature', '_daily_evaporation_bare_soil', '_aerodynamic_roughness',
                      '_leaf_area_index', '_user_hot_cold_pixel', '_hot_pixel_etrf', '_cold_pixel_etrf',
                      '_soil_wilting_point', '_soil_field_capacity', '_scale', '_bqa_mask', '_bqa_band',
                      '_simple_cloud_score', '_cloud_mask', '_pixel_selection', '_ts_model', '_lapse_flat',
@@ -380,7 +388,7 @@ class EEFlux(object):
 
     @property
     def daily_weather_series(self):
-        """Timeseries of precipitation, shortwave radiation, wind speed, min/max temperature 
+        """Timeseries of precipitation, shortwave radiation, wind speed, min/max temperature
         and specific humidity.
         """
         overpass_date = ee.Date(self.image.get('system:time_start'))
@@ -1192,10 +1200,7 @@ class EEFlux(object):
     @lazy_property
     def calibration_rating(self):
         """An estimate of the quality of the calibration from 0 to 1, 1 being best."""
-        if self._user_hot_cold_pixel is None:
-            return automated_pixel_selection.PixelSelection(self).calibration_rating
-        else:
-            return None
+        return automated_pixel_selection.PixelSelection(self).calibration_rating
 
     @lazy_property
     def _cos_theta(self):
@@ -1888,7 +1893,7 @@ class EEFlux(object):
         return filtered, toa_coll_size_check
 
     @classmethod
-    def smoothing_coll2_lst(cls, sr_image):
+    def smoothing_coll2_lst(cls, sr_image, conus_only=True):
         """ Apply correction to Collection 2 LST by smoothing Aster emissivity and recalculating LST following the
         procedure in the white paper by R.Allen and A.Kilic (2022) that is based on
         Malakar, N.K., Hulley, G.C., Hook, S.J., Laraby, K., Cook, M. and Schott, J.R., 2018.
@@ -1896,11 +1901,28 @@ class EEFlux(object):
         IEEE Transactions on Geoscience and Remote Sensing, 56(10), pp.5717-5735.
 
         :param sr_image: Surface reflectance image [ee.Image]
+        :param conus_only: Boolean [boolean] to use saved soil emissivity collection inside CONUS (True)
         :return: L8_LST_smooth: LST recalculated from smoothed emissivity [ee.Image]
 
         :authors: Peter ReVelle, Richard Allen, Ayse Kilic
         """
         spacecraft_id = ee.String(sr_image.get('SPACECRAFT_ID'))
+
+        if conus_only:
+            # Get soil emissivity image by path/row
+            wrs_path = ee.Number(sr_image.get('WRS_PATH'))
+            wrs_path = ee.Number(wrs_path.format('%03d'))
+            wrs_row = ee.Number(sr_image.get('WRS_ROW'))
+            wrs_row = ee.Number(wrs_row.format('%03d'))
+            soil_emis_coll = ee.ImageCollection(cls._SOIL_EMIS_COLL_ID)
+
+            soil_emis = ee.Image(
+                soil_emis_coll.filter(ee.Filter.eq("wrs_path", wrs_path))
+                .filter(ee.Filter.eq("wrs_row", wrs_row)).first())
+        else:
+            soil_emis = 0.97
+
+        veg_emis = 0.99
 
         # Set K1, K2 values
         k1 = ee.Dictionary({
@@ -1927,7 +1949,8 @@ class EEFlux(object):
             'LANDSAT_7': 0.0058, 'LANDSAT_8': 0.0584,
             'LANDSAT_9': 0.0584})
         sr_image = sr_image \
-            .set({'K1': ee.Number(k1.get(spacecraft_id)),
+            .set({
+                  'K1': ee.Number(k1.get(spacecraft_id)),
                   'K2': ee.Number(k2.get(spacecraft_id)),
                   'c13': ee.Number(c13.get(spacecraft_id)),
                   'c14': ee.Number(c14.get(spacecraft_id)),
@@ -2034,35 +2057,48 @@ class EEFlux(object):
 
         l8_As_Em = ged_emis(ged)
 
-        # Apply Eq. 4 and 3 of Allen-Kilic to estimate the ASTER emissivity for bare soil  (this is Eq. 5 of Malakar et al., 2018)
+        # Apply Eq. 4 and 3 of Allen-Kilic to estimate the ASTER emissivity for bare soil
+        # (this is Eq. 5 of Malakar et al., 2018)
         # with settings by Allen-Kilic. This uses NDVI of ASTER over the same period as ASTER emissivity.
         fc_ASTER = ged.select(['ndvi']).multiply(0.01).subtract(0.15).divide(0.65).clamp(0, 1.0)
 
         denom = ee.Image.constant(1).subtract(fc_ASTER)
-        em_soil = l8_As_Em.subtract(fc_ASTER.multiply(0.99)).divide(denom)
+        # The 0.9798 is average from ASTER spectral response for bands 13/14 for vegetation derived
+        # from Glynn Hulley (2023)
+        em_soil = l8_As_Em.subtract(fc_ASTER.multiply(0.9798)).divide(denom)
 
-        # Fill in soil emissivity gaps with 0.97 using the footprint of the landsat NDVI image
+        # Added accounting for instability in (1-fc_ASTER) denominator when fc_ASTER is large by fixing bare
+        # component to spectral library emissivity of soil
+        em_soil = em_soil.where(fc_ASTER.gt(0.8), soil_emis)
+
+        # Fill in soil emissivity gaps using the footprint of the landsat NDVI image
         # Need to set flag for footprint to False since the footprint of the ASTER emissivity data is undefined
-        fill_img = ndvi.multiply(0).add(0.97)
+        fill_img = ndvi.multiply(0).add(soil_emis)
         em_soil = em_soil.unmask(fill_img, False)
 
         # Define a boxcar or low-pass kernel.
         # boxcar = ee.Kernel.square(15, 'pixels')
 
         # Smooth the image by convolving with the boxcar kernel.
+        # Disabled smoothed to save computing resources
         # smooth_em_soil = em_soil.convolve(boxcar)
 
-        # Disabled smoothed to save computing resources
-        smooth_em_soil = em_soil
+        if conus_only:
+            # Use the smoothed bare soil emissivity assets calculated from ASTER GED for CONUS
+            smooth_em_soil = soil_emis
+        else:
+            # Use calculated bare soil emissivity without smoothing outside the country
+            smooth_em_soil = em_soil
 
         # Apply Eq. 4 and 6 of Allen-Kilic ( and to estimate Landsat-based emissivity
         # Using the ASTER-based soil emissivity from above
-        # The following estimate for emissivity to use with Landsat may need to be clamped to some predefined safe limits (for example, 0.5 and 1.0).
+        # The following estimate for emissivity to use with Landsat may need to be clamped
+        # to some predefined safe limits (for example, 0.5 and 1.0).
         fc_Landsat = ndvi.multiply(1.0).subtract(0.15).divide(0.65).clamp(0, 1.0)
 
         def calc_smoothed_em_soil(image):
             em_soil_smooth_clipped = smooth_em_soil.clip(image.geometry())
-            return image.multiply(0.99).add(ee.Image.constant(1).subtract(image).multiply(em_soil_smooth_clipped)) \
+            return image.multiply(veg_emis).add(ee.Image.constant(1).subtract(image).multiply(em_soil_smooth_clipped)) \
                 .set('system:time_start', image.get('system:time_start'))
 
         LS_EM_smooth = calc_smoothed_em_soil(fc_Landsat)
@@ -2092,6 +2128,42 @@ class EEFlux(object):
         return L8_LST_smooth.rename('surface_temperature')
 
     @classmethod
+    def get_anchor_pixels(cls, sr_image, collection_id):
+
+        collection = ee.ImageCollection(collection_id)
+
+        # Get matching metric image from collection
+        scene_id = sr_image.get('system:index')
+        ref_image = ee.Image(collection.filter(ee.Filter.eq('scene_id', scene_id)).first())
+
+        # Get hot and cold pixel coordinates and ETrF values
+        hot_lat = ref_image.get('LAT_HOT')
+        hot_lon = ref_image.get('LON_HOT')
+        cold_lat = ref_image.get('LAT_COLD')
+        cold_lon = ref_image.get('LON_COLD')
+        hot_etrf = ref_image.get('KC_HOT')
+        cold_etrf = ref_image.get('KC_COLD')
+        hot_rating = ref_image.get("RATE_HOT")
+        cold_rating = ref_image.get("RATE_COLD")
+
+        # TODO: Add check for hot/cold pixel coordinates and ETrF values
+
+        # Add rating to match format returned from extracting hot/cold pixels in the model
+        hot_pixel_props = ee.Dictionary({'rating': hot_rating, "longitude": hot_lon, 'latitude': hot_lat})
+        cold_pixel_props = ee.Dictionary({'rating': cold_rating, "longitude": cold_lon, 'latitude': cold_lat})
+
+        hot_pixel = ee.Feature(ee.Geometry.Point([hot_lon, hot_lat])).set(hot_pixel_props)
+        cold_pixel = ee.Feature(ee.Geometry.Point([cold_lon, cold_lat])).set(cold_pixel_props)
+
+        model_args = {
+            '_user_hot_cold_pixel': ee.List([ee.Feature(hot_pixel), ee.Feature(cold_pixel)]),
+            "_hot_pixel_etrf": ee.Image.constant(hot_etrf),
+            "_cold_pixel_etrf": ee.Image.constant(cold_etrf)
+        }
+
+        return model_args
+
+    @classmethod
     def from_landsat_c2_sr(cls, sr_image, cloudmask_args={}, **kwargs):
         """Returns an eeMETRIC Image instance from a Landsat Collection 2 SR image
         Parameters
@@ -2109,6 +2181,34 @@ class EEFlux(object):
         -------
         Class instance of EEFlux
         """
+        # Check if passing c2_lst_correct arguments
+        if "c2_lst_correct" in kwargs.keys():
+            assert isinstance(kwargs['c2_lst_correct'], bool), "selection type must be a boolean"
+            # Remove from kwargs since it is not a valid argument for Image init
+            c2_lst_correct = kwargs.pop('c2_lst_correct')
+        else:
+            c2_lst_correct = cls._C2_LST_CORRECT
+
+        if "reuse_anchor_pixels" in kwargs.keys():
+            assert isinstance(kwargs['reuse_anchor_pixels'], bool), "selection type must be a boolean"
+            # Remove from kwargs since it is not a valid argument for Image init
+            copy_anchor_pixels = kwargs.pop('reuse_anchor_pixels')
+        else:
+            copy_anchor_pixels = cls._COPY_ANCHOR_PIXELS
+
+        if copy_anchor_pixels and "previous_collection_id" in kwargs.keys():
+            assert isinstance(kwargs['previous_collection_id'], str), "selection type must be a string"
+            # Remove from kwargs since it is not a valid argument for Image init
+            previous_collection_id = kwargs.pop('previous_collection_id')
+        else:
+            previous_collection_id = cls._PREVIOUS_COLLECTION_ID
+
+        if copy_anchor_pixels:
+            # Get anchor pixels from previous collection
+            anchor_pixels_args = cls.get_anchor_pixels(sr_image, previous_collection_id)
+            # Update kwargs with anchor pixels args
+            kwargs.update(anchor_pixels_args)
+
         sr_image = ee.Image(sr_image)
         sr_image_raw = sr_image
         bqa_band = sr_image.select('QA_PIXEL')
@@ -2197,7 +2297,19 @@ class EEFlux(object):
         # Adjust sr image order to match wb coefficient order used for T1 so albedo function works correctly
         sr_image = input_image.select(['blue', 'green', 'red', 'nir', 'swir1', 'thermal', 'swir2'])
 
-        lst = cls.smoothing_coll2_lst(sr_image)
+        ndvi = sr_image.expression(
+            '(nir-red)/(nir+red)',
+            {
+                'nir': sr_image.select("nir"),
+                'red': sr_image.select("red")
+            }
+        ).rename(['ndvi']).clamp(-1, 1)
+
+        if c2_lst_correct:
+            lst = openet.core.common.landsat_c2_sr_lst_correct(
+                sr_image, ndvi)
+        else:
+            lst = sr_image.select('thermal').rename('surface_temperature')
 
         # Instantiate the class
         return cls(image=input_image,
@@ -2212,6 +2324,11 @@ class EEFlux(object):
 
 
 class EEFluxFlat(EEFlux):
+    @property
+    def conus_only(self):
+        # For now, force flat model to use global footprint instead of conus only
+        self._conus_only = False
+        return self._conus_only
 
     @property
     def surface_reflectance(self):

@@ -259,7 +259,7 @@ def calculate_sensible_heat_flux(self, ts_model='default', cpsi=1.0):
             -2*atan(pow((1-16*(200.0/b())),0.25))+0.5*PI', {
                 'PI': math.pi
         }))\
-        .where(L_avg.lt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression(
+        .where(L_avg.lt(0).And(self._slope.gt(5)), L_avg.expression(
             '(2*log((1+pow((1-16*(200.0/b())),0.25))/2)\
             +log((1+pow((1-16*(200.0/b())),0.5))/2)\
             -2*atan(pow((1-16*(200.0/b())),0.25))+0.5*pi)*(1.0+(cpsi*wind_reduction))', {
@@ -268,7 +268,7 @@ def calculate_sensible_heat_flux(self, ts_model='default', cpsi=1.0):
                 'cpsi': cpsi
         }))\
         .where(L_avg.gt(0).And(self._slope.lte(5)), L_avg.expression('(-5.0*2/b())'))\
-        .where(L_avg.gt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression('(-5.0*2/b())*(1.0-(cpsi*wind_reduction))', {
+        .where(L_avg.gt(0).And(self._slope.gt(5)), L_avg.expression('(-5.0*2/b())*(1.0-(cpsi*wind_reduction))', {
               'wind_reduction': wind_reduction,
               'cpsi': cpsi
 
@@ -278,12 +278,12 @@ def calculate_sensible_heat_flux(self, ts_model='default', cpsi=1.0):
 
     psi_z1 = ee.Image.constant(0)\
         .where(L_avg.lt(0).And(self._slope.lte(5)), L_avg.expression('2*log((1+pow((1-16*0.1/b()),0.5))/2.0)'))\
-        .where(L_avg.lt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression('2*log((1+pow((1-16*0.1/b()),0.5))/2.0)*(1.0+(cpsi*wind_reduction))', {
+        .where(L_avg.lt(0).And(self._slope.gt(5)), L_avg.expression('2*log((1+pow((1-16*0.1/b()),0.5))/2.0)*(1.0+(cpsi*wind_reduction))', {
               'wind_reduction': wind_reduction,
               'cpsi': cpsi
     }))\
         .where(L_avg.gt(0).And(self._slope.lte(5)), L_avg.expression('(-5*0.1/b())'))\
-        .where(L_avg.gt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression('(-5*0.1/b())*(1.0-(cpsi*wind_reduction))', {
+        .where(L_avg.gt(0).And(self._slope.gt(5)), L_avg.expression('(-5*0.1/b())*(1.0-(cpsi*wind_reduction))', {
               'wind_reduction': wind_reduction,
               'cpsi': cpsi,
     }).min(L_avg.expression('(-5*0.1/b())*0.1')))
@@ -292,12 +292,12 @@ def calculate_sensible_heat_flux(self, ts_model='default', cpsi=1.0):
 
     psi_z2 = ee.Image.constant(0)\
         .where(L_avg.lt(0).And(self._slope.lte(5)), L_avg.expression('2*log((1+pow((1-16*2/b()),0.5))/2)'))\
-        .where(L_avg.lt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression('2*log((1+pow((1-16*2/b()),0.5))/2)*(1.0+(cpsi*wind_reduction))', {
+        .where(L_avg.lt(0).And(self._slope.gt(5)), L_avg.expression('2*log((1+pow((1-16*2/b()),0.5))/2)*(1.0+(cpsi*wind_reduction))', {
               'wind_reduction': wind_reduction,
               'cpsi': cpsi,
     }))\
         .where(L_avg.gt(0).And(self._slope.lte(5)), L_avg.expression('(-5.0*2/b())'))\
-        .where(L_avg.gt(0).And(self._slope.gt(5).And(slope_areas)), L_avg.expression('(-5.0*2/b())*(1.0-(cpsi*wind_reduction))', {
+        .where(L_avg.gt(0).And(self._slope.gt(5)), L_avg.expression('(-5.0*2/b())*(1.0-(cpsi*wind_reduction))', {
               'wind_reduction': wind_reduction,
               'cpsi': cpsi
 
@@ -358,17 +358,6 @@ def calculate_sensible_heat_flux(self, ts_model='default', cpsi=1.0):
         })
 
     # H = H.where(H.lte(-800).Or(H.gt(1500)), 0.0) # TODO: Why was this necessary in Ian's code?
-
-    # DEADBEEF
-    print('\nH')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(H.rename('H')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('H').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(H.rename('H')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('H').getInfo())
 
     # Evaporation from Water
     # Calculation of instantaneous evaporation from open water, mm/hr,
