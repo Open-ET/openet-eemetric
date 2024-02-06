@@ -340,11 +340,12 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
     :authors: Peter ReVelle
     """
 
-    date_today = datetime.datetime.today()
-    current_year = date_today.year
+    current_year = datetime.date.today().year
 
     image_date = ee.Date(landsat_image.get('system:time_start'))
     image_date_year = image_date.get("year")
+    band_one = ee.List(landsat_image.bandNames().get(0))
+    zero_img = landsat_image.select([band_one]).multiply(0)
 
     # Current year check / switch
     one = ee.Number(1)
@@ -353,9 +354,14 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
 
     # Adjust image date year using flag (1 if current year, 0 if not) to previous year if current year
     image_date_year = image_date_year.subtract(current_year_flag)
+    next_year = image_date_year.add(1)
+    # TODO: Limit minimum year for CDL to 2015
+    # min_year = ee.Number(2015)
+    # image_date_year = image_date_year.min(min_year)
 
+    #TODO: Update so limit earliest Crop type / CDL year to 2015? Crop type layer source for < 2015?
     image_date_start = image_date.update(image_date_year, 1, 1, 0, 0, 0)
-    image_date_end = image_date.update(image_date_year, 12, 31, 0, 0, 0)
+    image_date_end = image_date.update(next_year, 1, 1, 0, 0, 0)
 
     # Filter the crop type collection to the landsat image for the year so doesn't cause error outside US
     crop_type_coll = crop_type_coll \
@@ -396,13 +402,13 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
 
     # Orchard and vineyard classes for tall vegetation crops
     tall_crops_list = ee.List([
-        66, 67, 68, 69, 70, 71, 72, 74, 75, 76, 77, 204, 210, 211, 212, 217, 218, 220, 223])
+        66, 67, 68, 69, 70, 71, 72, 74, 75, 76, 77, 78, 204, 210, 211, 212, 217, 218, 220, 223])
 
     # Use flag to only remap orchard and vineyard class values when cdl is available or will identify other NLCD classes
-    tall_crops_flag = ee.Image(0) \
+    tall_crops_flag = zero_img.rename('tall_crops_flag')\
         .where(crop_coll_size.gte(1), filtered.remap(tall_crops_list, ee.List.repeat(1, tall_crops_list.size()), 0))
-    grapes_mask = ee.Image(0)
-    grapes_mask = grapes_mask.where(crop_coll_size.gte(1).And(filtered.eq(69)), 1)
+    grapes_mask = zero_img.rename('grapes_mask')
+    grapes_mask = grapes_mask.where(crop_coll_size.gte(1).And(filtered.eq(69).Or(filtered.eq(78))), 1)
 
     # Set up remap so map CDL classes to one equivalent NLCD class value
     nlcd = [11, 11, 12, 21, 22, 23, 24, 31, 41, 42, 43,
@@ -422,8 +428,14 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
 
     # Set CDL ag classes to NLCD ag class
     filtered = filtered.where(crop_coll_size.gte(1), filtered_ag_cdl)
-    # If CDL data available remap cdl classes to NLCD
-    filtered = filtered.where(crop_coll_size.gte(1), filtered.remap(cdl_nlcd, nlcd))
+    # Check where CDL grass/pasture (176) is not equal to NLCD of grasslands (71, non-ag) and fallback to NLCD value
+    grassland_mask = filtered.eq(176).And(nlcd_lyr.neq(71))
+    # Check where CDL wetland is equal to NLCD 81 or 82 (agriculture), use NLCD ag value
+    wetland_mask = filtered.eq(195).And(nlcd_lyr.eq(81).Or(nlcd_lyr.eq(82)))
+    cdl_mask_fix = grassland_mask.Or(wetland_mask)
+    filtered = filtered.where(crop_coll_size.gte(1).And(cdl_mask_fix), nlcd_lyr)
+    # If CDL data available remap cdl classes to NLCD excluding CDL 176 pixels already set to NLCD value
+    filtered = filtered.where(crop_coll_size.gte(1).And(cdl_mask_fix.Not()), filtered.remap(cdl_nlcd, nlcd))
     # Set crop data layer classes that should not be or can't be remapped to NLCD values to be replaced by NLCD
     filtered = filtered.where(crop_coll_size.gte(1).And(
         filtered_raw.eq(81).Or(filtered_raw.eq(88)).Or(filtered_raw.eq(92))), nlcd_lyr)
