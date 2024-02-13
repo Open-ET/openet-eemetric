@@ -85,11 +85,11 @@ class EEFlux(object):
         'LANDSAT/LE07/C01/T1_SR': 'from_landsat_c1_sr',
         'LANDSAT/LT05/C01/T1_SR': 'from_landsat_c1_sr',
         'LANDSAT/LT04/C01/T1_SR': 'from_landsat_c1_sr',
+        'LANDSAT/LC09/C02/T1_L2': 'from_landsat_c2_sr',
         'LANDSAT/LC08/C02/T1_L2': 'from_landsat_c2_sr',
         'LANDSAT/LE07/C02/T1_L2': 'from_landsat_c2_sr',
         'LANDSAT/LT05/C02/T1_L2': 'from_landsat_c2_sr',
         'LANDSAT/LT04/C02/T1_L2': 'from_landsat_c2_sr',
-        "LANDSAT/LC09/C02/T1_L2": 'from_landsat_c2_sr'
     }
 
     # Allowed keyword arguments that can be passed during initialization

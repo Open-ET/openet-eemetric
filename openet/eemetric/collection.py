@@ -12,10 +12,7 @@ from . import openet_utils as utils
 from .eeflux import EEFlux as Image
 # from .image import Image
 
-try:
-    from importlib import metadata
-except ImportError:  # for Python<3.8
-    import importlib_metadata as metadata
+from importlib import metadata
 
 
 def lazy_property(fn):
@@ -52,7 +49,7 @@ class Collection():
             model_args=None,
             # **kwargs
         ):
-        """Earth Engine based EEMETRIC  Image Collection object
+        """Earth Engine based EEMETRIC Image Collection object
 
         Parameters
         ----------
