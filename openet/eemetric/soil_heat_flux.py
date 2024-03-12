@@ -194,17 +194,6 @@ def calculate_soil_heat_flux(self):
 
     G = Gadj.where(ee.Image.constant(GAdjustmentFlag).eq(0), G_org)
 
-    # DEADBEEF
-    print('\nG')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(G.rename('G')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('G').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(G.rename('G')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('G').getInfo())
-
     return(G.select([0], ['soil_heat_flux']))
 
 
