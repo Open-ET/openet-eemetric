@@ -23,40 +23,6 @@ def calculate_et_instant(self):
 
     """
     # Allen et al. (2007) - equations 52, 53
-
-    # DEADBEEF
-    print('\nsoil_heat_flux')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(self.soil_heat_flux.rename('soil_heat_flux')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('soil_heat_flux').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(self.soil_heat_flux.rename('soil_heat_flux')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('soil_heat_flux').getInfo())
-
-    # DEADBEEF
-    print('\nsensible_heat_flux')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(self.sensible_heat_flux.rename('sensible_heat_flux')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('sensible_heat_flux').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(self.sensible_heat_flux.rename('sensible_heat_flux')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('sensible_heat_flux').getInfo())
-
-    # DEADBEEF
-    print('\nsurface_temperature')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(self.surface_temperature.rename('surface_temperature')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('surface_temperature').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(self.surface_temperature.rename('surface_temperature')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('surface_temperature').getInfo())
-
     return self.net_radiation.expression(
         '(3600*(b()-G-H)/((2.501 - 0.00236 * (Ts - 273.15)) * (pow(10,6))))',
         {
@@ -80,17 +46,6 @@ def calculate_etrf(self):
     """
 
     et_inst = calculate_et_instant(self)
-
-    # DEADBEEF
-    print('\net_inst')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(et_inst.rename('et_inst')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('et_inst').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(et_inst.rename('et_inst')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('et_inst').getInfo())
 
     cold_candidate = ee.Feature(self._cold_candidates.first())
 
@@ -471,34 +426,12 @@ def calculate_etrf_et24(self):
 
     etrf = self.etrf_instant
 
-    # DEADBEEF
-    print('\netrf')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(etrf.rename('etrf')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('etrf').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(etrf.rename('etrf')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('etrf').getInfo())
-
     evap_aero_24 = evap_aerodynamic(self)
 
     et24 = etrf.expression(
         'b()*ETr24',
         {'ETr24': self.daily_reference_etr}
     ).select([0], ['eta'])  # mm/day
-
-    # DEADBEEF
-    print('\net24')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(et24.rename('et24')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('et24').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(et24.rename('et24')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('et24').getInfo())
 
     # Limit ETrF_EF to not exceed ETrF_instant
     etrf24_non_ag = et24_non_ag.divide(
@@ -515,18 +448,6 @@ def calculate_etrf_et24(self):
         -1.99
     )
 
-    # DEADBEEF
-    print('\netrf24_non_ag')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(etrf24_non_ag.rename('etrf24_non_ag')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('etrf24_non_ag').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(etrf24_non_ag.rename('etrf24_non_ag')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('etrf24_non_ag').getInfo())
-
-
     # This adjustment modulates the application of EF in non-ag areas.
     # In essence, we combine ETrF24 and ETrF24_EF (non-ag) in proportion
     # to the ETrF24/ETrF_cold ratio.  ETrF24 is weighted higher when
@@ -538,18 +459,6 @@ def calculate_etrf_et24(self):
         '+ b() * (1 - max(0, min(etrf24, etrf_cold)) / etrf_cold)',
         {'etrf_cold': self._kc_cold_pixels, 'etrf24': etrf}
     )
-
-    # DEADBEEF
-    print('\netrf24_non_ag')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(etrf24_non_ag.rename('etrf24_non_ag')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('etrf24_non_ag').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(etrf24_non_ag.rename('etrf24_non_ag')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('etrf24_non_ag').getInfo())
-
     et24_non_ag = etrf24_non_ag.multiply(self.daily_reference_etr)
 
     # Place the different ETs according to land use

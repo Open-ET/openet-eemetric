@@ -33,17 +33,6 @@ def calculate_zom_adj_general(std_elev,
     })\
         .where(snow_water_flag.eq(2).Or(land_use.eq(81)).Or(land_use.eq(82)), zom_adj_2)
 
-    # DEADBEEF
-    print('\nzom_adj_3')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(zom_adj_3.rename('zom_adj_3')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('zom_adj_3').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(zom_adj_3.rename('zom_adj_3')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('zom_adj_3').getInfo())
-
     return(zom_adj_3)
 
 
@@ -143,17 +132,6 @@ def calculate_zom(self):
 
     ZoM = ZoM.toFloat()
 
-    # DEADBEEF
-    print('\nZoM')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(ZoM.rename('ZoM')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('ZoM').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(ZoM.rename('ZoM')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('ZoM').getInfo())
-
     return ZoM
 
 
@@ -198,16 +176,5 @@ def calculate_extra_aerodynamic_resistance(self):
 
     rextra = rextra.where(self.land_use.neq(52).Or(self.land_use.neq(71)), 0)\
         .select([0], ['rextra'])
-
-    # DEADBEEF
-    print('\nrextra')
-    # High ET polygon with CDL code 176 (Grassland/Pasture) to 71 (Grassland/herbaceous)
-    print(rextra.rename('rextra')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01412, 42.84992), 30)
-          .get('rextra').getInfo())
-    # Low ET area with CDL code 37 (Other Hay/Non Alfalfa) to 82 (Cultivated crops)
-    print(rextra.rename('rextra')
-          .reduceRegion(ee.Reducer.first(), ee.Geometry.Point(-110.01086, 42.84766), 30)
-          .get('rextra').getInfo())
 
     return rextra
