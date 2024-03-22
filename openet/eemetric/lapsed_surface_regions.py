@@ -447,7 +447,8 @@ def calculate_lapsed_surface_min_max(self, lapsed_surface, ts_full_dif):
     cloud_mask = cloud_mask.eq(0)
 
     # Use openet ocean mask to calculate min / max of surface since values over water should be masked out
-    landmask = ee.Image('projects/openet/ocean_mask').mask()
+    landmask = ee.Image('projects/openet/assets/features/water_mask').neq(1)
+    # landmask = ee.Image('projects/openet/ocean_mask').mask()
 
     lapsed_surface = lapsed_surface.addBands(ts_full_dif)
 

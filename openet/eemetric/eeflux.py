@@ -55,7 +55,7 @@ class EEFlux(object):
 
     _LANDSAT_BANDS = ['blue', 'green', 'red', 'nir', 'swir1', 'thermal', 'swir2']
     _SOIL_WATER_BALANCE_SPINNING_DAYS = 10
-    _CROP_TYPE_COLL_ID = 'projects/openet/crop_type/v2021a'
+    _CROP_TYPE_COLL_ID = 'projects/openet/assets/crop_type/v2023a'
     # _SOIL_EMIS_COLL_ID = 'projects/earthengine-legacy/assets/projects/openet/soil_emissivity/aster/landsat/v1'
 
     # Current standard default values used for toggles and coefficients

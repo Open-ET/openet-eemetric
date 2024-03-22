@@ -854,13 +854,13 @@ def calculate_air_pressure(dem):
 
 def filter_std_elev_product(self):
     '''Filter standard deviation of elevation product (m) and mosaic intersecting images'''
-    std_elev = ee.ImageCollection('projects/openet/eemetric/elevation/stddev')
+    std_elev = ee.ImageCollection('projects/openet/assets/eemetric/ancillary/elevation/stddev')
     return ee.Image(std_elev.filterBounds(self.image.geometry()).mosaic()).rename(['elevation_std'])
 
 
 def filter_rel_elev_product(self):
     '''Filter relative elevation product (0-1) and mosaic intersecting images'''
-    rel_elev = ee.ImageCollection('projects/openet/eemetric/elevation/relative')
+    rel_elev = ee.ImageCollection('projects/openet/assets/eemetric/ancillary/elevation/relative')
     return ee.Image(rel_elev.filterBounds(self.image.geometry()).mosaic()).rename(['relative_elevation'])
 
 
