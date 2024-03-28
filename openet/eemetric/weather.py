@@ -153,57 +153,71 @@ def calculate_overpass_global_weather(self):
 
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar, Ian Ratcliffe
     """
-    cfsv2 = calculate_overpass_cfsv2_weather(self._image_raw)
-    nldas = calculate_overpass_nldas_weather(self._image_raw)
-    # Mask out any partially masked pixels in NLDAS
-    nldas = nldas.updateMask(nldas.mask().eq(1))
+    if self.conus_only:
+        nldas = calculate_overpass_nldas_weather(self._image_raw)
+        # Mask out any partially masked pixels in NLDAS
+        nldas = nldas.updateMask(nldas.mask().eq(1))
 
-    t_air = cfsv2\
-        .select('instant_air_temperature')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_air_temperature')
+        t_air = nldas.select('instant_air_temperature')
+        sph = nldas.select('instant_specific_humidity').max(0.0)
+        wind_speed_u = nldas.select('instant_wind_speed_u').rename(['wind_speed_u']) \
+            .max(0.0)
+        wind_speed_v = nldas.select('instant_wind_speed_v').rename(['wind_speed_v']) \
+            .max(0.0)
+        solar_radiation = nldas.select('instant_sw_radiation').max(0.0)
+        wind_speed = nldas.select('instant_wind_speed').max(0.0)
+    else:
+        cfsv2 = calculate_overpass_cfsv2_weather(self._image_raw)
+        nldas = calculate_overpass_nldas_weather(self._image_raw)
+        # Mask out any partially masked pixels in NLDAS
+        nldas = nldas.updateMask(nldas.mask().eq(1))
+
+        t_air = cfsv2\
+            .select('instant_air_temperature')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_air_temperature')
             )
 
-    sph = cfsv2\
-        .select('instant_specific_humidity')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_specific_humidity')
+        sph = cfsv2\
+            .select('instant_specific_humidity')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_specific_humidity')
             )\
-        .max(0.0)
+            .max(0.0)
 
-    wind_speed_u = cfsv2.select('instant_wind_speed_u')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_wind_speed_u')
-        )\
-        .rename(['wind_speed_u'])\
-        .max(0.0)
-
-    wind_speed_v = cfsv2.select('instant_wind_speed_v')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_wind_speed_v')
-        )\
-        .rename(['wind_speed_v'])\
-        .max(0.0)
-
-    solar_radiation = cfsv2\
-        .select('instant_sw_radiation')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_sw_radiation')
+        wind_speed_u = cfsv2.select('instant_wind_speed_u')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_wind_speed_u')
             )\
-        .max(0.0)
+            .rename(['wind_speed_u'])\
+            .max(0.0)
 
-    wind_speed = cfsv2\
-        .select('instant_wind_speed')\
-        .where(
-            nldas.select('instant_sw_radiation').gte(-1),
-            nldas.select('instant_wind_speed')
+        wind_speed_v = cfsv2.select('instant_wind_speed_v')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_wind_speed_v')
             )\
-        .max(0.0)
+            .rename(['wind_speed_v'])\
+            .max(0.0)
+
+        solar_radiation = cfsv2\
+            .select('instant_sw_radiation')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_sw_radiation')
+            )\
+            .max(0.0)
+
+        wind_speed = cfsv2\
+            .select('instant_wind_speed')\
+            .where(
+                nldas.select('instant_sw_radiation').gte(-1),
+                nldas.select('instant_wind_speed')
+            )\
+            .max(0.0)
 
     return ee.Image.cat(t_air, sph, solar_radiation, wind_speed, wind_speed_u, wind_speed_v)
 
