@@ -1363,7 +1363,7 @@ class EEFlux(object):
         ----------
         image_id : str
             An earth engine image ID.
-            (i.e. 'LANDSAT/LC08/C01/T1_SR/LC08_044033_20170716')
+            (i.e. 'LANDSAT/LC08/C02/T1_L2/LC08_044033_20170716')
         kwargs
             Keyword arguments to pass through to model init.
         Returns
@@ -1388,7 +1388,7 @@ class EEFlux(object):
 
         scene_id = input_image.get('LANDSAT_SCENE_ID')
 
-        l8 = ee.ImageCollection("LANDSAT/LC08/C01/T1_RT_TOA")
+        l8 = ee.ImageCollection('LANDSAT/LC08/C01/T1_RT_TOA')
         l7 = ee.ImageCollection('LANDSAT/LE07/C01/T1_RT_TOA')
         l5 = ee.ImageCollection('LANDSAT/LT05/C01/T1_TOA')
         coll2 = l5.merge(l7).merge(l8)
@@ -1418,10 +1418,11 @@ class EEFlux(object):
 
         scene_id = input_image.get('LANDSAT_SCENE_ID')
 
-        l8 = ee.ImageCollection("LANDSAT/LC08/C02/T1_RT_TOA")
+        l9 = ee.ImageCollection('LANDSAT/LC09/C02/T1_TOA')
+        l8 = ee.ImageCollection('LANDSAT/LC08/C02/T1_RT_TOA')
         l7 = ee.ImageCollection('LANDSAT/LE07/C02/T1_RT_TOA')
         l5 = ee.ImageCollection('LANDSAT/LT05/C02/T1_TOA')
-        coll2 = l5.merge(l7).merge(l8)
+        coll2 = l5.merge(l7).merge(l8).merge(l9)
 
         matched_image = coll2.filter(ee.Filter.eq('LANDSAT_SCENE_ID', scene_id)).first()
 
@@ -1865,10 +1866,11 @@ class EEFlux(object):
         :return:
         """
 
-        l8 = ee.ImageCollection("LANDSAT/LC08/C02/T1_RT_TOA")
+        l9 = ee.ImageCollection('LANDSAT/LC09/C02/T1_TOA')
+        l8 = ee.ImageCollection('LANDSAT/LC08/C02/T1_RT_TOA')
         l7 = ee.ImageCollection('LANDSAT/LE07/C02/T1_RT_TOA')
         l5 = ee.ImageCollection('LANDSAT/LT05/C02/T1_TOA')
-        coll2 = l5.merge(l7).merge(l8)
+        coll2 = l5.merge(l7).merge(l8).merge(l9)
 
         path = coll_image.get('WRS_PATH')
         row = coll_image.get('WRS_ROW')
@@ -1967,7 +1969,7 @@ class EEFlux(object):
 
             scene_id = input_image.get('LANDSAT_SCENE_ID')
 
-            l4 = ee.ImageCollection('LANDSAT/LT04/C01/T1')
+            l4 = ee.ImageCollection('LANDSAT/LT04/C02/T1')
             l5 = ee.ImageCollection('LANDSAT/LT05/C02/T1')
             l7 = ee.ImageCollection('LANDSAT/LE07/C02/T1_RT')
             l8 = ee.ImageCollection("LANDSAT/LC08/C02/T1_RT")
@@ -2170,7 +2172,7 @@ class EEFlux(object):
         ----------
         image_id : str
             An earth engine image ID.
-            (i.e. 'LANDSAT/LC08/C01/T1_SR/LC08_044033_20170716')
+            (i.e. 'LANDSAT/LC08/C02/T1_L2/LC08_044033_20170716')
         sr_image : ee.Image, str
             A raw Landsat Collection 2 SR image or image ID.
         cloudmask_args : dict
