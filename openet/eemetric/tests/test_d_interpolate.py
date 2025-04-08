@@ -23,7 +23,7 @@ def scene_coll(variables, et_fraction=0.4, et=5, ndvi=0.6):
     ee.ImageCollection
 
     """
-    img = ee.Image('LANDSAT/LC08/C01/T1_RT/LC08_044033_20170716') \
+    img = ee.Image('LANDSAT/LC08/C02/T1_L2/LC08_044033_20170716') \
         .select(['B2']).double().multiply(0)
     mask = img.add(1).updateMask(1).uint8()
 
