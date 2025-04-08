@@ -236,7 +236,7 @@ class EEFlux(object):
 
         # Attributes used only to compute other attributes (not args to __init__).
         self._p_air = common_products.calculate_air_pressure(self.dem)
-        self._sat_pass_weath = weather.calculate_overpass_global_weather(self)
+        self._sat_pass_weath = weather.calculate_overpass_global_weather(image_raw, conus_only=conus_only)
         # This needs to be set to None to allow the user input to be processed.
         self._daily_weather_series = None
         self._hot_and_cold_pixels = None
@@ -383,7 +383,8 @@ class EEFlux(object):
         """
         overpass_date = ee.Date(self.image.get('system:time_start'))
         if self._daily_weather_series_user is None:
-            self._daily_weather_series = weather.calculate_daily_weather_series_composite(self, conus_only=self.conus_only)
+            self._daily_weather_series = weather.calculate_daily_weather_series_composite(
+                self.image, self._p_air, self.dem, conus_only=self.conus_only)
             self._daily_weather_series_user = self._daily_weather_series
         elif self._daily_weather_series is None:
             assert isinstance(self._daily_weather_series_user, ee.ImageCollection), \

@@ -148,58 +148,50 @@ def calculate_overpass_nldas_weather(landsat_image):
             ])
 
 
-def calculate_overpass_global_weather(self):
+def calculate_overpass_global_weather(image_raw, conus_only=True):
     """Combines CFSv2 and NLDAS overpass weather data.
 
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar, Ian Ratcliffe
     """
-    if self.conus_only:
-        nldas = calculate_overpass_nldas_weather(self._image_raw)
-        # Mask out any partially masked pixels in NLDAS
-        nldas = nldas.updateMask(nldas.mask().eq(1))
+    nldas = calculate_overpass_nldas_weather(image_raw)
 
+    # Mask out any partially masked pixels in NLDAS
+    nldas = nldas.updateMask(nldas.mask().eq(1))
+
+    if conus_only:
         t_air = nldas.select('instant_air_temperature')
         sph = nldas.select('instant_specific_humidity').max(0.0)
-        wind_speed_u = nldas.select('instant_wind_speed_u').rename(['wind_speed_u']) \
-            .max(0.0)
-        wind_speed_v = nldas.select('instant_wind_speed_v').rename(['wind_speed_v']) \
-            .max(0.0)
+        wind_speed_u = nldas.select(['instant_wind_speed_u'], ['wind_speed_u']).max(0.0)
+        wind_speed_v = nldas.select(['instant_wind_speed_v'], ['wind_speed_v']).max(0.0)
         solar_radiation = nldas.select('instant_sw_radiation').max(0.0)
         wind_speed = nldas.select('instant_wind_speed').max(0.0)
     else:
-        cfsv2 = calculate_overpass_cfsv2_weather(self._image_raw)
-        nldas = calculate_overpass_nldas_weather(self._image_raw)
-        # Mask out any partially masked pixels in NLDAS
-        nldas = nldas.updateMask(nldas.mask().eq(1))
+        cfsv2 = calculate_overpass_cfsv2_weather(image_raw)
 
         t_air = cfsv2\
             .select('instant_air_temperature')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_air_temperature')
-            )
+                nldas.select('instant_air_temperature'))
 
         sph = cfsv2\
             .select('instant_specific_humidity')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_specific_humidity')
-            )\
+                nldas.select('instant_specific_humidity'))\
             .max(0.0)
 
         wind_speed_u = cfsv2.select('instant_wind_speed_u')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_wind_speed_u')
-            )\
+                nldas.select('instant_wind_speed_u'))\
             .rename(['wind_speed_u'])\
             .max(0.0)
 
         wind_speed_v = cfsv2.select('instant_wind_speed_v')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_wind_speed_v')
-            )\
+                nldas.select('instant_wind_speed_v'))\
             .rename(['wind_speed_v'])\
             .max(0.0)
 
@@ -207,28 +199,26 @@ def calculate_overpass_global_weather(self):
             .select('instant_sw_radiation')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_sw_radiation')
-            )\
+                nldas.select('instant_sw_radiation'))\
             .max(0.0)
 
         wind_speed = cfsv2\
             .select('instant_wind_speed')\
             .where(
                 nldas.select('instant_sw_radiation').gte(-1),
-                nldas.select('instant_wind_speed')
-            )\
+                nldas.select('instant_wind_speed'))\
             .max(0.0)
 
     return ee.Image.cat(t_air, sph, solar_radiation, wind_speed, wind_speed_u, wind_speed_v)
 
 
-def calculate_daily_weather_series_composite(self, conus_only=True):
+def calculate_daily_weather_series_composite(image, p_air, dem, conus_only=True):
     """Returns an image collection of daily weather for spinning days before the image date.
 
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar, Ian Ratcliffe
     """
     spinning_days = 10
-    date = ee.Algorithms.Date(self.image.get("system:time_start"))
+    date = ee.Algorithms.Date(image.get("system:time_start"))
 
     date_collection = ee.ImageCollection(
         [
@@ -240,7 +230,7 @@ def calculate_daily_weather_series_composite(self, conus_only=True):
 
     # Find the longitude of the image center in radians
     longitude = ee.Number(
-        self.image
+        image
         .geometry()
         .centroid(30)
         .coordinates()
@@ -251,7 +241,7 @@ def calculate_daily_weather_series_composite(self, conus_only=True):
     def get_daily_weather_collection(date_image):
         date_image = ee.Image(date_image)
         date = ee.Date(date_image.get('system:time_start'))
-        weather = calculate_daily_weather_composite(date, longitude, self._p_air, self.dem, conus_only=conus_only)
+        weather = calculate_daily_weather_composite(date, longitude, p_air, dem, conus_only=conus_only)
         weather = ee.Image(weather)
 
         return weather.set({'system:time_start': date})
@@ -460,35 +450,41 @@ def calculate_daily_weather_composite(date, longitude, air_pressure, dem, conus_
 
     # Reprojection is necessary to prevent ambiguous projection.
 
-    cfsv2 = calculate_daily_weather_cfsv2(date, longitude, air_pressure)
+    if conus_only:
+        cfsv2 = None
+        cfsv2_etr = None
+        cfsv2_eto = None
+    else:
+        cfsv2 = calculate_daily_weather_cfsv2(date, longitude, air_pressure)
+
+        cfsv2_etr = asce_et_reference_products.asce_daily_et(
+            t_min=cfsv2.select('daily_air_temperature_min'),
+            t_max=cfsv2.select('daily_air_temperature_max'),
+            sph=cfsv2.select('daily_specific_humidity'),
+            rs=cfsv2.select('daily_sw_radiation'),
+            wind_speed=cfsv2.select('daily_wind_speed'),
+            elevation=dem,
+            zw=zwd,
+            doy=doy,
+            reference_crop='alfalfa'
+        ).multiply(etr_reduction_multiplier).max(0.001)
+
+        cfsv2_eto = asce_et_reference_products.asce_daily_et(
+            t_min=cfsv2.select('daily_air_temperature_min'),
+            t_max=cfsv2.select('daily_air_temperature_max'),
+            sph=cfsv2.select('daily_specific_humidity'),
+            rs=cfsv2.select('daily_sw_radiation'),
+            wind_speed=cfsv2.select('daily_wind_speed'),
+            elevation=dem,
+            zw=zwd,
+            doy=doy,
+            reference_crop='grass'
+        ).max(0.001)
+
     gridmet = calculate_daily_weather_gridmet(date)
     gridmet = gridmet.updateMask(gridmet.mask().eq(1))
     cimis = calculate_daily_weather_cimis(date, air_pressure)
     cimis = cimis.updateMask(cimis.mask().eq(1))
-
-    cfsv2_etr = asce_et_reference_products.asce_daily_et(
-        t_min=cfsv2.select('daily_air_temperature_min'),
-        t_max=cfsv2.select('daily_air_temperature_max'),
-        sph=cfsv2.select('daily_specific_humidity'),
-        rs=cfsv2.select('daily_sw_radiation'),
-        wind_speed=cfsv2.select('daily_wind_speed'),
-        elevation=dem,
-        zw=zwd,
-        doy=doy,
-        reference_crop='alfalfa'
-    ).multiply(etr_reduction_multiplier).max(0.001)
-
-    cfsv2_eto = asce_et_reference_products.asce_daily_et(
-        t_min=cfsv2.select('daily_air_temperature_min'),
-        t_max=cfsv2.select('daily_air_temperature_max'),
-        sph=cfsv2.select('daily_specific_humidity'),
-        rs=cfsv2.select('daily_sw_radiation'),
-        wind_speed=cfsv2.select('daily_wind_speed'),
-        elevation=dem,
-        zw=zwd,
-        doy=doy,
-        reference_crop='grass'
-    ).max(0.001)
 
     gridmet_etr = asce_et_reference_products.asce_daily_et(
         t_min=gridmet.select('daily_air_temperature_min'),
@@ -574,7 +570,7 @@ def calculate_daily_weather_composite(date, longitude, air_pressure, dem, conus_
         )
 
     if conus_only:
-        # Composite the the data.
+        # Composite the GRIDMET and CIMIS data.
         tmin = gridmet.select('daily_air_temperature_min')\
             .where(
             cimis.select('daily_air_temperature_min').gte(-274),
@@ -654,8 +650,7 @@ def calculate_daily_weather_composite(date, longitude, air_pressure, dem, conus_
                 )
 
     return ee.Image.cat([
-        tmin, tmax, sph,
-        rs, wind_speed, precip, etr24, eto24
+        tmin, tmax, sph, rs, wind_speed, precip, etr24, eto24
     ]).rename([
         'daily_air_temperature_min',
         'daily_air_temperature_max',
