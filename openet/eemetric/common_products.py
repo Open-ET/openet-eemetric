@@ -254,7 +254,7 @@ def calculate_dem(img):
     """
 
     srtm = ee.Image('USGS/SRTMGL1_003').select('elevation')
-    gmted = ee.Image('USGS/GMTED2010').select(['be75'], ['elevation'])
+    gmted = ee.Image('USGS/GMTED2010_FULL').select(['be75'], ['elevation'])
     gtopo = ee.Image('USGS/GTOPO30').select('elevation')
 
     footprint = img.geometry()
@@ -462,7 +462,12 @@ def calculate_land_use_usa(landsat_image, crop_type_coll):
     :authors: Philip Blankenau
     """
 
-    nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
+    # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    nlcd = (
+        ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
+        .select([0], ["landcover"])
+    )
+    #nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
 
     time_stamp_filter = ee.Filter.maxDifference(
         727315200000,
