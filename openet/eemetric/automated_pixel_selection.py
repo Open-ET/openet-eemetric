@@ -269,34 +269,51 @@ def create_mesh(image):
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar, Ian Ratcliffe
     """
 
-    def half(points):
-        line = ee.Geometry.LineString(points)
-        firstLine = line.cutLines([line.length().divide(2)]).geometries().get(0)
-        return ee.Geometry(firstLine).coordinates().get(1)
+    # CGM - Not needed if alternate quarter approach is used
+    # def half(points):
+    #     line = ee.Geometry.LineString(points)
+    #     firstLine = line.cutLines([line.length().divide(2)]).geometries().get(0)
+    #     return ee.Geometry(firstLine).coordinates().get(1)
 
     def quarter(geometry):
-        # Sort the coordinates to get the 4 corners
-        # (there can be more than 4 pts in the list).
-        coords = ee.Array(ee.Geometry(geometry).coordinates().get(0))
-        h = coords.sort(coords.cut([-1, 0]))
-        v = coords.sort(coords.cut([-1, 1]))
-        ll = [h.get([0, 0]), h.get([0, 1])]
-        lr = [v.get([0, 0]), v.get([0, 1])]
-        ur = [h.get([-1, 0]), h.get([-1, 1])]
-        ul = [v.get([-1, 0]), v.get([-1, 1])]
-
-        top = [ul, ur]
-        right = [ur, lr]
-        bottom = [lr, ll]
-        left = [ll, ul]
-        center = half([half(left), half(right)])
-
+        xy = ee.Array(ee.Geometry(geometry).bounds().coordinates().get(0)).transpose().toList()
+        xmin = ee.Number(ee.List(xy.get(0)).reduce(ee.Reducer.min()))
+        ymin = ee.Number(ee.List(xy.get(1)).reduce(ee.Reducer.min()))
+        xmax = ee.Number(ee.List(xy.get(0)).reduce(ee.Reducer.max()))
+        ymax = ee.Number(ee.List(xy.get(1)).reduce(ee.Reducer.max()))
+        xmid = xmax.add(xmin).divide(2)
+        ymid = ymax.add(ymin).divide(2)
         return [
-            ee.Geometry.Polygon([ul, half(top), center, half(left)]),
-            ee.Geometry.Polygon([ur, half(right), center, half(top)]),
-            ee.Geometry.Polygon([lr, half(bottom), center, half(right)]),
-            ee.Geometry.Polygon([ll, half(left), center, half(bottom)])
-            ]
+            ee.Geometry.Polygon([[xmin, ymax], [xmid, ymax], [xmid, ymid], [xmin, ymid]]),
+            ee.Geometry.Polygon([[xmax, ymax], [xmax, ymid], [xmid, ymid], [xmid, ymax]]),
+            ee.Geometry.Polygon([[xmax, ymin], [xmid, ymin], [xmid, ymid], [xmax, ymid]]),
+            ee.Geometry.Polygon([[xmin, ymin], [xmin, ymid], [xmid, ymid], [xmid, ymin]])
+        ]
+
+        # CGM - This approach doesn't work correctly for the NRT images
+        #   or any Landsat image that doesn't have the default rotated footprint
+        # # Sort the coordinates to get the 4 corners
+        # # (there can be more than 4 pts in the list).
+        # coords = ee.Array(ee.Geometry(geometry).coordinates().get(0))
+        # h = coords.sort(coords.cut([-1, 0]))
+        # v = coords.sort(coords.cut([-1, 1]))
+        # ll = [h.get([0, 0]), h.get([0, 1])]
+        # lr = [v.get([0, 0]), v.get([0, 1])]
+        # ur = [h.get([-1, 0]), h.get([-1, 1])]
+        # ul = [v.get([-1, 0]), v.get([-1, 1])]
+        #
+        # top = [ul, ur]
+        # right = [ur, lr]
+        # bottom = [lr, ll]
+        # left = [ll, ul]
+        # center = half([half(left), half(right)])
+        #
+        # return [
+        #     ee.Geometry.Polygon([ul, half(top), center, half(left)]),
+        #     ee.Geometry.Polygon([ur, half(right), center, half(top)]),
+        #     ee.Geometry.Polygon([lr, half(bottom), center, half(right)]),
+        #     ee.Geometry.Polygon([ll, half(left), center, half(bottom)])
+        #     ]
 
     # 256 x 256 grid for image
     multipoly = ee.Geometry.MultiPolygon(
