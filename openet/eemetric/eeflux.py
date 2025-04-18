@@ -55,8 +55,7 @@ class EEFlux(object):
 
     _LANDSAT_BANDS = ['blue', 'green', 'red', 'nir', 'swir1', 'thermal', 'swir2']
     _SOIL_WATER_BALANCE_SPINNING_DAYS = 10
-    _CROP_TYPE_COLL_ID = 'projects/openet/assets/crop_type/v2023a'
-
+    _CROP_TYPE_COLL_ID = 'projects/openet/assets/crop_type/v2024a'
     # Current standard default values used for toggles and coefficients
     # Pixel selection algorithm: static (fixed rating targets) or dynamic (targets adapted to scene)
     _PIXEL_SELECTION = 'dynamic'
