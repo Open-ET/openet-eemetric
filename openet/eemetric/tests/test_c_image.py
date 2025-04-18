@@ -5,8 +5,8 @@ import pprint
 import ee
 import pytest
 
-import eeflux.eeflux as eeflux
-import eeflux.openet_utils as utils
+import openet.eemetric.eeflux as eeflux
+import openet.eemetric.openet_utils as utils
 # TODO: import utils from openet.core
 # import openet.core.utils as utils
 
