@@ -3,9 +3,9 @@ import pprint
 import ee
 import pytest
 
-import eeflux.common_products as common_products
-import eeflux.openet_utils as utils
-ee.Initialize()
+import openet.eemetric.common_products as common_products
+import openet.eemetric.openet_utils as utils
+
 
 @pytest.mark.parametrize(
     'cdl_value, nlcd_value, filtered_value',
@@ -149,7 +149,7 @@ def test_merge_nlcd_crop_type_layers_grapes_mask(cdl_value, nlcd_value, grapes_v
     mask_img = landsat_img.select([0]).multiply(0)
     nlcd_img = mask_img.add(nlcd_value).rename('nlcd').set(properties)
     crop_type_coll = ee.ImageCollection([mask_img.add(cdl_value).rename('cropland').set(properties)])
-    pprint.pprint(crop_type_coll.getInfo())
+    #pprint.pprint(crop_type_coll.getInfo())
 
     filtered, tall_crops_flag, grapes_mask = common_products.merge_nlcd_crop_type_layers(
         landsat_img, nlcd_img, crop_type_coll)

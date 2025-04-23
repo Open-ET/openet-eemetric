@@ -1,9 +1,9 @@
 import ee
 import pytest
 
-import eeflux.eeflux as eeflux
-import eeflux.etrf_et24 as etrf_et24
-import eeflux.openet_utils as utils
+import openet.eemetric.eeflux as eeflux
+import openet.eemetric.etrf_et24 as etrf_et24
+import openet.eemetric.openet_utils as utils
 # TODO: import utils from openet.core
 # import openet.core.utils as utils
 

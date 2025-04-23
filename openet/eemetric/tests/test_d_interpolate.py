@@ -3,8 +3,8 @@ import pprint
 import ee
 import pytest
 
-import eeflux.interpolate as interpolate
-import eeflux.openet_utils as utils
+import openet.eemetric.interpolate as interpolate
+import openet.eemetric.openet_utils as utils
 
 
 def scene_coll(variables, et_fraction=0.4, et=5, ndvi=0.6):

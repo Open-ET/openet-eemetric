@@ -3,9 +3,9 @@ import pprint
 import ee
 import pytest
 
-# import eeflux
-import eeflux.collection
-import eeflux.openet_utils as utils
+import openet.eemetric
+import openet.eemetric.collection
+import openet.eemetric.openet_utils as utils
 # TODO: import utils from openet.core
 # import openet.core.utils as utils
 
@@ -38,7 +38,7 @@ default_coll_args = {
 def default_coll_obj(**kwargs):
     args = default_coll_args.copy()
     args.update(kwargs)
-    return eeflux.collection.Collection(**args)
+    return openet.eemetric.collection.Collection(**args)
 
 
 def parse_scene_id(output_info):
@@ -57,7 +57,7 @@ def test_Collection_init_default_parameters():
     del args['et_reference_factor']
     del args['et_reference_resample']
 
-    m = eeflux.collection.Collection(**args)
+    m = openet.eemetric.collection.Collection(**args)
     assert m.variables == None
     assert m.et_reference_source == None
     assert m.et_reference_band == None
@@ -202,8 +202,7 @@ def test_Collection_build_exclusive_enddate():
 def test_Collection_build_cloud_cover():
     """Test if the cloud cover max parameter is being applied"""
     # CGM - The filtered images should probably be looked up programmatically
-    output = utils.getinfo(default_coll_obj(cloud_cover_max=0.5)._build(
-        variables=['et']))
+    output = utils.getinfo(default_coll_obj(cloud_cover_max=0.5)._build(variables=['et']))
     assert 'LE07_044033_20170724' not in parse_scene_id(output)
 
 
