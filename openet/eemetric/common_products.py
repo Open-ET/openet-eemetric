@@ -457,17 +457,20 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
 def calculate_land_use_usa(landsat_image, crop_type_coll):
     """Return the NLCD land use image closest to the landsat image date.
 
-    This excludes NLCD 1992.
-
     :authors: Philip Blankenau
     """
 
-    # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
-    nlcd = (
-        ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
-        .select([0], ["landcover"])
-    )
-    #nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
+    # # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    # nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
+    # nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
+    # us_land_use = (
+    #     nlcd_coll
+    #     .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
+    #     .first()
+    #     .select([0], ["landcover"])
+    # )
+
+    nlcd_coll = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
 
     time_stamp_filter = ee.Filter.maxDifference(
         727315200000,
@@ -480,7 +483,7 @@ def calculate_land_use_usa(landsat_image, crop_type_coll):
 
     img_with_nlcd = join.apply(
         ee.ImageCollection(landsat_image),
-        nlcd,
+        nlcd_coll,
         time_stamp_filter
         )
 
@@ -489,20 +492,29 @@ def calculate_land_use_usa(landsat_image, crop_type_coll):
         ).select('landcover')
 
     # Merge crop type layer (if available) with NLCD
-    filtered, tall_crops_flag, grapes_mask = merge_nlcd_crop_type_layers(landsat_image, us_land_use, crop_type_coll)
+    us_land_use_filtered, tall_crops_flag, grapes_mask = merge_nlcd_crop_type_layers(
+        landsat_image, us_land_use, crop_type_coll
+        )
 
-    us_land_use = filtered
-
-    return ee.List([us_land_use, tall_crops_flag, grapes_mask])
+    return ee.List([us_land_use_filtered, tall_crops_flag, grapes_mask])
 
 
 def calculate_land_use_usa_mode(landsat_image):
     """Return the NLCD land use image closest to the landsat image date.
 
-    This excludes NLCD 1992.
-
     :authors: Philip Blankenau, Peter ReVelle
     """
+
+    # TODO: Need to precompute or dynamically compute the 120m annual NLCD images
+    # # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    # nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
+    # nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
+    # return (
+    #     nlcd_coll
+    #     .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
+    #     .first()
+    #     .select([0], ["landcover"])
+    # )
 
     nlcd_2001 = ee.Image('projects/eeflux/nlcd2001_120m_30m')
     nlcd_2004 = ee.Image('projects/eeflux/nlcd2004_120m_30m')
@@ -513,7 +525,7 @@ def calculate_land_use_usa_mode(landsat_image):
     nlcd_2016 = ee.Image('projects/eeflux/nlcd2016_120m_30m')
     nlcd_2019 = ee.Image('projects/eeflux/nlcd2019_120m_30m')
 
-    nlcd = ee.ImageCollection([nlcd_2001, nlcd_2004, nlcd_2006, nlcd_2008, nlcd_2011, nlcd_2013, nlcd_2016, nlcd_2019])
+    nlcd_coll = ee.ImageCollection([nlcd_2001, nlcd_2004, nlcd_2006, nlcd_2008, nlcd_2011, nlcd_2013, nlcd_2016, nlcd_2019])
 
     time_stamp_filter = ee.Filter.maxDifference(
         727315200000,
@@ -526,7 +538,7 @@ def calculate_land_use_usa_mode(landsat_image):
 
     img_with_nlcd = join.apply(
         ee.ImageCollection(landsat_image),
-        nlcd,
+        nlcd_coll,
         time_stamp_filter
         )
 
@@ -590,6 +602,7 @@ def calculate_land_use_combined(self):
         .where(us_land_use, us_land_use)
 
     return land_use
+
 
 def calculate_land_use_combined_mode(self):
     """
