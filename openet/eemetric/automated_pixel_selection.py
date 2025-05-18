@@ -269,51 +269,71 @@ def create_mesh(image):
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar, Ian Ratcliffe
     """
 
-    # CGM - Not needed if alternate quarter approach is used
-    # def half(points):
-    #     line = ee.Geometry.LineString(points)
-    #     firstLine = line.cutLines([line.length().divide(2)]).geometries().get(0)
-    #     return ee.Geometry(firstLine).coordinates().get(1)
+    def half(points):
+        line = ee.Geometry.LineString(points)
+        firstLine = line.cutLines([line.length().divide(2)]).geometries().get(0)
+        return ee.Geometry(firstLine).coordinates().get(1)
 
     def quarter(geometry):
-        xy = ee.Array(ee.Geometry(geometry).bounds().coordinates().get(0)).transpose().toList()
-        xmin = ee.Number(ee.List(xy.get(0)).reduce(ee.Reducer.min()))
-        ymin = ee.Number(ee.List(xy.get(1)).reduce(ee.Reducer.min()))
-        xmax = ee.Number(ee.List(xy.get(0)).reduce(ee.Reducer.max()))
-        ymax = ee.Number(ee.List(xy.get(1)).reduce(ee.Reducer.max()))
-        xmid = xmax.add(xmin).divide(2)
-        ymid = ymax.add(ymin).divide(2)
+        centroid = ee.Geometry(geometry).centroid().coordinates()
+        xctr = ee.Number(centroid.get(0))
+        yctr = ee.Number(centroid.get(1))
+
+        # Compute the distance from each coordinate to the centroid
+        def distance(pnt):
+            x = ee.Number(ee.List(pnt).get(0))
+            y = ee.Number(ee.List(pnt).get(1))
+            dist = x.subtract(xctr).pow(2).add(y.subtract(yctr).pow(2)).sqrt()
+            return [x, y, dist]
+        coords = ee.Array(ee.List(ee.Geometry(geometry).coordinates().get(0)).map(distance))
+
+        # Group the coordinates by corner location
+        ul_coords = coords.mask(coords.cut([-1, 0]).lt(xctr).And(coords.cut([-1, 1]).gt(yctr)))
+        ur_coords = coords.mask(coords.cut([-1, 0]).gt(xctr).And(coords.cut([-1, 1]).gt(yctr)))
+        lr_coords = coords.mask(coords.cut([-1, 0]).gt(xctr).And(coords.cut([-1, 1]).lt(yctr)))
+        ll_coords = coords.mask(coords.cut([-1, 0]).lt(xctr).And(coords.cut([-1, 1]).lt(yctr)))
+
+        # Select the coordinate in each corner that is furthest away
+        ul = ee.List(ul_coords.sort(ul_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
+        ur = ee.List(ur_coords.sort(ur_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
+        lr = ee.List(lr_coords.sort(lr_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
+        ll = ee.List(ll_coords.sort(ll_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
+
+        center = half([half([ul, ur]), half([lr, ll])])
+        # center = half([half([ur, lr]), half([lr, ul])])
+
         return [
-            ee.Geometry.Polygon([[xmin, ymax], [xmid, ymax], [xmid, ymid], [xmin, ymid]]),
-            ee.Geometry.Polygon([[xmax, ymax], [xmax, ymid], [xmid, ymid], [xmid, ymax]]),
-            ee.Geometry.Polygon([[xmax, ymin], [xmid, ymin], [xmid, ymid], [xmax, ymid]]),
-            ee.Geometry.Polygon([[xmin, ymin], [xmin, ymid], [xmid, ymid], [xmid, ymin]])
+            ee.Geometry.Polygon([ul, half([ul, ur]), center, half([ll, ul])]),
+            ee.Geometry.Polygon([ur, half([ur, lr]), center, half([ul, ur])]),
+            ee.Geometry.Polygon([lr, half([lr, ll]), center, half([ur, lr])]),
+            ee.Geometry.Polygon([ll, half([ll, ul]), center, half([lr, ll])])
         ]
 
-        # CGM - This approach doesn't work correctly for the NRT images
-        #   or any Landsat image that doesn't have the default rotated footprint
-        # # Sort the coordinates to get the 4 corners
-        # # (there can be more than 4 pts in the list).
-        # coords = ee.Array(ee.Geometry(geometry).coordinates().get(0))
-        # h = coords.sort(coords.cut([-1, 0]))
-        # v = coords.sort(coords.cut([-1, 1]))
-        # ll = [h.get([0, 0]), h.get([0, 1])]
-        # lr = [v.get([0, 0]), v.get([0, 1])]
-        # ur = [h.get([-1, 0]), h.get([-1, 1])]
-        # ul = [v.get([-1, 0]), v.get([-1, 1])]
-        #
-        # top = [ul, ur]
-        # right = [ur, lr]
-        # bottom = [lr, ll]
-        # left = [ll, ul]
-        # center = half([half(left), half(right)])
-        #
-        # return [
-        #     ee.Geometry.Polygon([ul, half(top), center, half(left)]),
-        #     ee.Geometry.Polygon([ur, half(right), center, half(top)]),
-        #     ee.Geometry.Polygon([lr, half(bottom), center, half(right)]),
-        #     ee.Geometry.Polygon([ll, half(left), center, half(bottom)])
-        #     ]
+    # # CGM - This approach doesn't work correctly for the NRT images
+    # #   or any Landsat image that doesn't have the default "rotated" footprint
+    # def quarter(geometry):
+    #     # Sort the coordinates to get the 4 corners
+    #     # (there can be more than 4 pts in the list).
+    #     coords = ee.Array(ee.Geometry(geometry).coordinates().get(0))
+    #     h = coords.sort(coords.cut([-1, 0]))
+    #     v = coords.sort(coords.cut([-1, 1]))
+    #     ll = [h.get([0, 0]), h.get([0, 1])]
+    #     lr = [v.get([0, 0]), v.get([0, 1])]
+    #     ur = [h.get([-1, 0]), h.get([-1, 1])]
+    #     ul = [v.get([-1, 0]), v.get([-1, 1])]
+    #
+    #     top = [ul, ur]
+    #     right = [ur, lr]
+    #     bottom = [lr, ll]
+    #     left = [ll, ul]
+    #     center = half([half(left), half(right)])
+    #
+    #     return [
+    #         ee.Geometry.Polygon([ul, half(top), center, half(left)]),
+    #         ee.Geometry.Polygon([ur, half(right), center, half(top)]),
+    #         ee.Geometry.Polygon([lr, half(bottom), center, half(right)]),
+    #         ee.Geometry.Polygon([ll, half(left), center, half(bottom)])
+    #         ]
 
     # 256 x 256 grid for image
     multipoly = ee.Geometry.MultiPolygon(
