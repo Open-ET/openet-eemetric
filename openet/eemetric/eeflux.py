@@ -1255,7 +1255,7 @@ class EEFlux(object):
         ).millis().divide(1000).floor().multiply(1000)
         # TODO: self.image below used to be self.mask but mask relies on etrf which slows things down.
         return self.image.select('red')\
-            .double().multiply(0).add(date_0utc)\
+            .double().multiply(0).add(date_0utc.millis())\
             .rename(['time'])\
             .set({
                 'system:index': self._image_raw.get('system:index'),
