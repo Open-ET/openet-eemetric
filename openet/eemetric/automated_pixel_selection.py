@@ -309,7 +309,7 @@ def create_mesh(image):
             ee.Geometry.Polygon([ll, half([ll, ul]), center, half([lr, ll])])
         ]
 
-    # # CGM - This approach doesn't work correctly for the NRT images
+    # # CGM - The original approach doesn't work correctly for the NRT images
     # #   or any Landsat image that doesn't have the default "rotated" footprint
     # def quarter(geometry):
     #     # Sort the coordinates to get the 4 corners
@@ -414,8 +414,7 @@ def rational_function(value, target):
     :authors: Philip Blankenau
     """
 
-    return ee.Image.constant(1.0)\
-        .divide((value.subtract(target)).abs())
+    return ee.Image.constant(1.0).divide((value.subtract(target)).abs())
 
 
 def detectEdges(ndvi):
