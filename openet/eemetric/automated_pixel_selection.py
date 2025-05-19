@@ -280,6 +280,9 @@ def create_mesh(image):
         yctr = ee.Number(centroid.get(1))
 
         # Compute the distance from each coordinate to the centroid
+        #   to help identify which points are at the corners and furthest away
+        # The distance filtering is not really needed after the first iteration
+        #   since the new quarter geometries will only contain corner points
         def distance(pnt):
             x = ee.Number(ee.List(pnt).get(0))
             y = ee.Number(ee.List(pnt).get(1))
@@ -293,7 +296,7 @@ def create_mesh(image):
         lr_coords = coords.mask(coords.cut([-1, 0]).gt(xctr).And(coords.cut([-1, 1]).lt(yctr)))
         ll_coords = coords.mask(coords.cut([-1, 0]).lt(xctr).And(coords.cut([-1, 1]).lt(yctr)))
 
-        # Select the coordinate in each corner that is furthest away
+        # Select the coordinate in each corner that is furthest away from the centroid
         ul = ee.List(ul_coords.sort(ul_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
         ur = ee.List(ur_coords.sort(ur_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
         lr = ee.List(lr_coords.sort(lr_coords.cut([-1, 2])).toList().get(-1)).slice(0, 2)
@@ -308,32 +311,6 @@ def create_mesh(image):
             ee.Geometry.Polygon([lr, half([lr, ll]), center, half([ur, lr])]),
             ee.Geometry.Polygon([ll, half([ll, ul]), center, half([lr, ll])])
         ]
-
-    # # CGM - The original approach doesn't work correctly for the NRT images
-    # #   or any Landsat image that doesn't have the default "rotated" footprint
-    # def quarter(geometry):
-    #     # Sort the coordinates to get the 4 corners
-    #     # (there can be more than 4 pts in the list).
-    #     coords = ee.Array(ee.Geometry(geometry).coordinates().get(0))
-    #     h = coords.sort(coords.cut([-1, 0]))
-    #     v = coords.sort(coords.cut([-1, 1]))
-    #     ll = [h.get([0, 0]), h.get([0, 1])]
-    #     lr = [v.get([0, 0]), v.get([0, 1])]
-    #     ur = [h.get([-1, 0]), h.get([-1, 1])]
-    #     ul = [v.get([-1, 0]), v.get([-1, 1])]
-    #
-    #     top = [ul, ur]
-    #     right = [ur, lr]
-    #     bottom = [lr, ll]
-    #     left = [ll, ul]
-    #     center = half([half(left), half(right)])
-    #
-    #     return [
-    #         ee.Geometry.Polygon([ul, half(top), center, half(left)]),
-    #         ee.Geometry.Polygon([ur, half(right), center, half(top)]),
-    #         ee.Geometry.Polygon([lr, half(bottom), center, half(right)]),
-    #         ee.Geometry.Polygon([ll, half(left), center, half(bottom)])
-    #         ]
 
     # 256 x 256 grid for image
     multipoly = ee.Geometry.MultiPolygon(

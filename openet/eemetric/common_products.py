@@ -505,15 +505,22 @@ def calculate_land_use_usa_mode(landsat_image):
     :authors: Philip Blankenau, Peter ReVelle
     """
 
-    # TODO: Need to precompute or dynamically compute the 120m annual NLCD images
     # # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    # # Hardcoding the min and max years, projection, and transform (for now)
     # nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
     # nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
-    # return (
+    # nlcd_img = (
     #     nlcd_coll
     #     .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
     #     .first()
     #     .select([0], ["landcover"])
+    # )
+
+    # # Compute the 120m mode image dynamically
+    # return (
+    #     nlcd_img.where(nlcd_img.eq(82), 81)
+    #     .reduceResolution(ee.Reducer.mode(), False, 64)
+    #     .reproject(nlcd_img.projection().wkt(), [120, 0, -2493045, 0, -120, 3310005])
     # )
 
     nlcd_2001 = ee.Image('projects/eeflux/nlcd2001_120m_30m')
