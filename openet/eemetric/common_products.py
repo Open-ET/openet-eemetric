@@ -460,41 +460,43 @@ def calculate_land_use_usa(landsat_image, crop_type_coll):
     :authors: Philip Blankenau
     """
 
-    # # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
-    # nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
-    # nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
-    # us_land_use = (
-    #     nlcd_coll
-    #     .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
-    #     .first()
-    #     .select([0], ["landcover"])
-    # )
+    # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
+    nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
+    us_land_use = (
+        nlcd_coll
+        .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
+        .first()
+        .select([0], ["landcover"])
+    )
 
-    nlcd_coll = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
-
-    time_stamp_filter = ee.Filter.maxDifference(
-        727315200000,
-        'system:time_start',
-        None,
-        'system:time_start'
-        )
-
-    join = ee.Join.saveBest('closest_land_use', 'time_difference')
-
-    img_with_nlcd = join.apply(
-        ee.ImageCollection(landsat_image),
-        nlcd_coll,
-        time_stamp_filter
-        )
-
-    us_land_use = ee.Image(
-        ee.Image(img_with_nlcd.first()).get('closest_land_use')
-        ).select('landcover')
+    # # CGM - This block can be removed since Annual NLCD images are available
+    # #   for all years 1985-2023 and can be selected without joining
+    # nlcd_coll = ee.ImageCollection("USGS/NLCD_RELEASES/2019_REL/NLCD")
+    #
+    # time_stamp_filter = ee.Filter.maxDifference(
+    #     727315200000,
+    #     'system:time_start',
+    #     None,
+    #     'system:time_start'
+    #     )
+    #
+    # join = ee.Join.saveBest('closest_land_use', 'time_difference')
+    #
+    # img_with_nlcd = join.apply(
+    #     ee.ImageCollection(landsat_image),
+    #     nlcd_coll,
+    #     time_stamp_filter
+    #     )
+    #
+    # us_land_use = ee.Image(
+    #     ee.Image(img_with_nlcd.first()).get('closest_land_use')
+    #     ).select('landcover')
 
     # Merge crop type layer (if available) with NLCD
     us_land_use_filtered, tall_crops_flag, grapes_mask = merge_nlcd_crop_type_layers(
         landsat_image, us_land_use, crop_type_coll
-        )
+    )
 
     return ee.List([us_land_use_filtered, tall_crops_flag, grapes_mask])
 
@@ -505,55 +507,57 @@ def calculate_land_use_usa_mode(landsat_image):
     :authors: Philip Blankenau, Peter ReVelle
     """
 
-    # # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
-    # # Hardcoding the min and max years, projection, and transform (for now)
-    # nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
-    # nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
-    # nlcd_img = (
-    #     nlcd_coll
-    #     .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
-    #     .first()
-    #     .select([0], ["landcover"])
-    # )
+    # Use the Awesome GEE annual NLCD image collection but rename to match GEE NLCD
+    # Hardcoding the min and max years, projection, and transform (for now)
+    nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
+    nlcd_year = ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year')).max(1985).min(2023)
+    nlcd_img = (
+        nlcd_coll
+        .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
+        .first()
+        .select([0], ["landcover"])
+    )
 
-    # # Compute the 120m mode image dynamically
-    # return (
-    #     nlcd_img.where(nlcd_img.eq(82), 81)
-    #     .reduceResolution(ee.Reducer.mode(), False, 64)
-    #     .reproject(nlcd_img.projection().wkt(), [120, 0, -2493045, 0, -120, 3310005])
-    # )
+    # Compute the 120m mode image dynamically
+    return (
+        nlcd_img.where(nlcd_img.eq(82), 81)
+        .reduceResolution(ee.Reducer.mode(), False, 64)
+        .reproject(nlcd_img.projection().wkt(), [120, 0, -2493045, 0, -120, 3310005])
+    )
 
-    nlcd_2001 = ee.Image('projects/eeflux/nlcd2001_120m_30m')
-    nlcd_2004 = ee.Image('projects/eeflux/nlcd2004_120m_30m')
-    nlcd_2006 = ee.Image('projects/eeflux/nlcd2006_120m_30m')
-    nlcd_2008 = ee.Image('projects/eeflux/nlcd2008_120m_30m')
-    nlcd_2011 = ee.Image('projects/eeflux/nlcd2011_120m_30m')
-    nlcd_2013 = ee.Image('projects/eeflux/nlcd2013_120m_30m')
-    nlcd_2016 = ee.Image('projects/eeflux/nlcd2016_120m_30m')
-    nlcd_2019 = ee.Image('projects/eeflux/nlcd2019_120m_30m')
-
-    nlcd_coll = ee.ImageCollection([nlcd_2001, nlcd_2004, nlcd_2006, nlcd_2008, nlcd_2011, nlcd_2013, nlcd_2016, nlcd_2019])
-
-    time_stamp_filter = ee.Filter.maxDifference(
-        727315200000,
-        'system:time_start',
-        None,
-        'system:time_start'
-        )
-
-    join = ee.Join.saveBest('closest_land_use', 'time_difference')
-
-    img_with_nlcd = join.apply(
-        ee.ImageCollection(landsat_image),
-        nlcd_coll,
-        time_stamp_filter
-        )
-
-    us_land_use = ee.Image(
-        ee.Image(img_with_nlcd.first()).get('closest_land_use')
-        )
-
-    return us_land_use
+    # # CGM - This block can be removed since Annual NLCD images are available
+    # #   for all years 1985-2023 and can be selected without joining
+    # nlcd_2001 = ee.Image('projects/eeflux/nlcd2001_120m_30m')
+    # nlcd_2004 = ee.Image('projects/eeflux/nlcd2004_120m_30m')
+    # nlcd_2006 = ee.Image('projects/eeflux/nlcd2006_120m_30m')
+    # nlcd_2008 = ee.Image('projects/eeflux/nlcd2008_120m_30m')
+    # nlcd_2011 = ee.Image('projects/eeflux/nlcd2011_120m_30m')
+    # nlcd_2013 = ee.Image('projects/eeflux/nlcd2013_120m_30m')
+    # nlcd_2016 = ee.Image('projects/eeflux/nlcd2016_120m_30m')
+    # nlcd_2019 = ee.Image('projects/eeflux/nlcd2019_120m_30m')
+    #
+    # nlcd_coll = ee.ImageCollection([nlcd_2001, nlcd_2004, nlcd_2006, nlcd_2008, nlcd_2011, nlcd_2013, nlcd_2016, nlcd_2019])
+    #
+    # time_stamp_filter = ee.Filter.maxDifference(
+    #     727315200000,
+    #     'system:time_start',
+    #     None,
+    #     'system:time_start'
+    #     )
+    #
+    # join = ee.Join.saveBest('closest_land_use', 'time_difference')
+    #
+    # img_with_nlcd = join.apply(
+    #     ee.ImageCollection(landsat_image),
+    #     nlcd_coll,
+    #     time_stamp_filter
+    #     )
+    #
+    # us_land_use = ee.Image(
+    #     ee.Image(img_with_nlcd.first()).get('closest_land_use')
+    #     )
+    #
+    # return us_land_use
 
 
 def calculate_land_use_global():
