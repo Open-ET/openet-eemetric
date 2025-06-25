@@ -1,6 +1,8 @@
 import copy
 import datetime
+from importlib import metadata
 import pprint
+import warnings
 
 from dateutil.relativedelta import relativedelta
 import ee
@@ -11,8 +13,6 @@ import openet.core.interpolate
 from . import openet_utils as utils
 from .eeflux import EEFlux as Image
 # from .image import Image
-
-from importlib import metadata
 
 
 def lazy_property(fn):
@@ -30,7 +30,7 @@ def lazy_property(fn):
     return _lazy_property
 
 
-class Collection():
+class Collection:
     """"""
 
     def __init__(
@@ -48,7 +48,7 @@ class Collection():
             filter_args=None,
             model_args=None,
             # **kwargs
-        ):
+    ):
         """Earth Engine based EEMETRIC Image Collection object
 
         Parameters
@@ -66,26 +66,26 @@ class Collection():
             using the ee.ImageCollection.filterBounds() method.
         variables : list, optional
             Output variables can also be specified in the method calls.
-        cloud_cover_max : float
+        cloud_cover_max : float, str
             Maximum cloud cover percentage (the default is 70%).
                 - Landsat SR: CLOUD_COVER_LAND
                 - Sentinel2: CLOUDY_PIXEL_PERCENTAGE
         et_reference_source : str, float, optional
-            Reference ET source (the default is None).  ETr Parameters must
-            be be set here or in model args to interpolate ET, ETf, or ETr.
+            Reference ET source (the default is None).  Source must
+            be set here or in model args to interpolate ET, ETf, or ETr.
         et_reference_band : str, optional
-            Reference ET band name (the default is None).  ETr Parameters must
-            be be set here or in model args to interpolate ET, ETf, or ETr.
+            Reference ET band name (the default is None).  Band must
+            be set here or in model args to interpolate ET, ETf, or ETr.
         et_reference_factor : float, None, optional
             Reference ET scaling factor.  The default is None which is
             equivalent to 1.0 (or no scaling).
-        et_reference_resample : {'nearest', 'bilinear', 'bicubic'}, None, optional
+        et_reference_resample : {'nearest', 'bilinear', 'bicubic', None}, optional
             Reference ET resampling.  The default is None which is equivalent
             to nearest neighbor resampling.
         filter_args : dict
-            Image collection filter keyword arguments (the default is None).
-            Organize filter arguments as a nested dictionary with the primary
-            key being the collection ID.
+            Image collection filters (the default is None).
+            Organize filters as a dictionary with the key being
+            the collection ID and the value an ee.Filter() object.
         model_args : dict
             Model Image initialization keyword arguments (the default is None).
             Dictionary will be passed through to model Image init.
@@ -103,6 +103,7 @@ class Collection():
             self.model_args = model_args
         else:
             self.model_args = {}
+
         if filter_args is not None:
             self.filter_args = filter_args
         else:
@@ -139,11 +140,11 @@ class Collection():
         self._interp_vars = ['ndvi', 'et_fraction']
 
         self._landsat_c2_sr_collections = [
-            'LANDSAT/LC08/C02/T1_L2',
-            'LANDSAT/LE07/C02/T1_L2',
-            'LANDSAT/LT05/C02/T1_L2',
             'LANDSAT/LT04/C02/T1_L2',
-            'LANDSAT/LC09/C02/T1_L2'
+            'LANDSAT/LT05/C02/T1_L2',
+            'LANDSAT/LE07/C02/T1_L2',
+            'LANDSAT/LC08/C02/T1_L2',
+            'LANDSAT/LC09/C02/T1_L2',
         ]
 
         # If collections is a string, place in a list
@@ -159,7 +160,6 @@ class Collection():
         #   (i.e TOA and SR or TOA and TOA_RT for same Landsat)
         def duplicates(x):
             return len(x) != len(set(x))
-
         if duplicates([c.split('/')[1] for c in self.collections]):
             raise ValueError('duplicate landsat types in collection list')
 
@@ -176,8 +176,7 @@ class Collection():
                 not type(self.cloud_cover_max) is float and
                 not utils.is_number(self.cloud_cover_max)):
             raise TypeError('cloud_cover_max must be a number')
-        if (type(self.cloud_cover_max) is str and
-                utils.is_number(self.cloud_cover_max)):
+        if type(self.cloud_cover_max) is str and utils.is_number(self.cloud_cover_max):
             self.cloud_cover_max = float(self.cloud_cover_max)
         if self.cloud_cover_max < 0 or self.cloud_cover_max > 100:
             raise ValueError('cloud_cover_max must be in the range 0 to 100')
@@ -252,44 +251,49 @@ class Collection():
         for coll_id in self.collections:
             # TODO: Move to separate methods/functions for each collection type
             if coll_id in self._landsat_c2_sr_collections:
-                input_coll = ee.ImageCollection(coll_id) \
-                    .filterDate(start_date, end_date) \
-                    .filterBounds(self.geometry) \
-                    .filterMetadata('CLOUD_COVER_LAND', 'less_than',
-                                    self.cloud_cover_max) \
+                input_coll = (
+                    ee.ImageCollection(coll_id)
+                    .filterDate(start_date, end_date)
+                    .filterBounds(self.geometry)
+                    .filterMetadata('CLOUD_COVER_LAND', 'less_than', self.cloud_cover_max)
                     .filterMetadata('CLOUD_COVER_LAND', 'greater_than', -0.5)
+                )
+
                 # TODO: Check if PROCESSING_LEVEL needs to be filtered on
                 #     .filterMetadata('PROCESSING_LEVEL', 'equals', 'L2SP')
 
-                # TODO: Need to come up with a system for applying
-                #   generic filter arguments to the collections
-                if coll_id in self.filter_args.keys():
-                    for f in copy.deepcopy(self.filter_args[coll_id]):
-                        try:
-                            filter_type = f.pop('type')
-                        except KeyError:
-                            continue
-                        if filter_type.lower() == 'equals':
-                            input_coll = input_coll.filter(ee.Filter.equals(**f))
+                # TODO: Move this to a separate function (maybe in utils.py?)
+                #   since it is identical for all the supported collections
+                if (self.filter_args is None or
+                        not isinstance(self.filter_args, dict) or
+                        coll_id not in self.filter_args.keys()):
+                    pass
+                elif isinstance(self.filter_args[coll_id], ee.ComputedObject):
+                    input_coll = input_coll.filter(self.filter_args[coll_id])
+                else:
+                    raise ValueError('Unsupported filter_arg parameter')
 
                 # TODO: Check if these bad images are in collection 2
                 # Time filters are to remove bad (L5) and pre-op (L8) images
                 if 'LT05' in coll_id:
-                    input_coll = input_coll.filter(ee.Filter.lt(
-                        'system:time_start', ee.Date('2011-12-31').millis()))
+                    input_coll = input_coll.filter(
+                        ee.Filter.lt('system:time_start', ee.Date('2011-12-31').millis())
+                    )
                 elif 'LE07' in coll_id:
-                    input_coll = input_coll.filter(ee.Filter.lt(
-                        'system:time_start', ee.Date('2022-01-01').millis()))
+                    input_coll = input_coll.filter(
+                        ee.Filter.lt('system:time_start', ee.Date('2022-01-01').millis())
+                    )
                 elif 'LC08' in coll_id:
-                    input_coll = input_coll.filter(ee.Filter.gt(
-                        'system:time_start', ee.Date('2013-04-01').millis()))
+                    input_coll = input_coll.filter(
+                        ee.Filter.gt('system:time_start', ee.Date('2013-04-01').millis())
+                    )
                 elif 'LC09' in coll_id:
-                    input_coll = input_coll.filter(ee.Filter.gt(
-                        'system:time_start', ee.Date('2022-01-01').millis()))
+                    input_coll = input_coll.filter(
+                        ee.Filter.gt('system:time_start', ee.Date('2022-01-01').millis())
+                    )
 
                 def compute_vars(image):
-                    model_obj = Image.from_landsat_c2_sr(
-                        ee.Image(image), **self.model_args)
+                    model_obj = Image.from_landsat_c2_sr(ee.Image(image), **self.model_args)
                     return model_obj.calculate(variables).updateMask(model_obj.mask)
 
                 # Skip going into image class if variables is not set so raw
@@ -332,8 +336,15 @@ class Collection():
 
         return self._build(variables=variables)
 
-    def interpolate(self, variables=None, t_interval='custom',
-                    interp_method='linear', interp_days=32, **kwargs):
+    def interpolate(
+            self,
+            variables=None,
+            t_interval='custom',
+            interp_method='linear',
+            interp_days=32,
+            use_joins=False,
+            **kwargs
+    ):
         """
 
         Parameters
@@ -351,6 +362,10 @@ class Collection():
         interp_days : int, str, optional
             Number of extra days before the start date and after the end date
             to include in the interpolation calculation. (the default is 32).
+        use_joins : bool, optional
+            If True, use joins to link the target and source collections.
+            If False, the source collection will be filtered for each target image.
+            This parameter is passed through to interpolate.daily().
         kwargs : dict, optional
 
         Returns
@@ -420,21 +435,15 @@ class Collection():
         # Intentionally using model_args (instead of self.et_reference_source, etc.) in
         #   this function since model_args is passed to Image class in _build()
         # if 'et' in variables or 'et_reference' in variables:
-        if ('et_reference_source' in kwargs.keys() and \
-                kwargs['et_reference_source'] is not None):
-            self.model_args['et_reference_source'] = kwargs['et_reference_source']
-        if ('et_reference_band' in kwargs.keys() and \
-                kwargs['et_reference_band'] is not None):
-            self.model_args['et_reference_band'] = kwargs['et_reference_band']
-        if ('et_reference_factor' in kwargs.keys() and \
-                kwargs['et_reference_factor'] is not None):
-            self.model_args['et_reference_factor'] = kwargs['et_reference_factor']
-        if ('et_reference_resample' in kwargs.keys() and \
-                kwargs['et_reference_resample'] is not None):
-            self.model_args['et_reference_resample'] = kwargs['et_reference_resample']
+        et_reference_keywords = [
+            'et_reference_source', 'et_reference_band', 'et_reference_factor',
+            'et_reference_resample',
+        ]
+        for k in et_reference_keywords:
+            if k in kwargs.keys() and kwargs[k] is not None:
+                self.model_args[k] = kwargs[k]
 
         # Check that all reference ET parameters were set
-        # print(self.model_args)
         for et_reference_param in ['et_reference_source', 'et_reference_band',
                                    'et_reference_factor']:
             if et_reference_param not in self.model_args.keys():
@@ -445,28 +454,34 @@ class Collection():
         if type(self.model_args['et_reference_source']) is str:
             # Assume a string source is an single image collection ID
             #   not an list of collection IDs or ee.ImageCollection
-            daily_et_ref_coll_id = self.model_args['et_reference_source']
-            daily_et_ref_coll = ee.ImageCollection(daily_et_ref_coll_id) \
-                .filterDate(start_date, end_date) \
+            daily_et_ref_coll = (
+                ee.ImageCollection(self.model_args['et_reference_source'])
+                .filterDate(start_date, end_date)
                 .select([self.model_args['et_reference_band']], ['et_reference'])
+            )
         # elif isinstance(self.model_args['et_reference_source'], computedobject.ComputedObject):
         #     # Interpret computed objects as image collections
-        #     daily_et_ref_coll = self.model_args['et_reference_source'] \
-        #         .filterDate(self.start_date, self.end_date) \
+        #     daily_et_ref_coll = (
+        #         self.model_args['et_reference_source']
+        #         .filterDate(self.start_date, self.end_date)
         #         .select([self.model_args['et_reference_band']])
+        #     )
         else:
-            raise ValueError(f'unsupported et_reference_source: '
-                             f'{self.model_args["et_reference_source"]}')
+            raise ValueError(
+                f'unsupported et_reference_source: {self.model_args["et_reference_source"]}'
+            )
 
         # Scale reference ET images (if necessary)
         # CGM - Resampling is not working correctly so not including for now
         if (self.model_args['et_reference_factor'] and
                 self.model_args['et_reference_factor'] != 1):
             def et_reference_adjust(input_img):
-                return input_img \
-                    .multiply(self.model_args['et_reference_factor']) \
-                    .copyProperties(input_img) \
+                return (
+                    input_img
+                    .multiply(self.model_args['et_reference_factor'])
+                    .copyProperties(input_img)
                     .set({'system:time_start': input_img.get('system:time_start')})
+                )
 
             daily_et_ref_coll = daily_et_ref_coll.map(et_reference_adjust)
 
@@ -492,14 +507,16 @@ class Collection():
 
         # Build initial scene image collection
         scene_coll = self._build(
-            variables=interp_vars, start_date=interp_start_date,
-            end_date=interp_end_date)
+            variables=interp_vars, start_date=interp_start_date, end_date=interp_end_date,
+        )
 
         # For count, compute the composite/mosaic image for the mask band only
         if 'count' in variables:
             aggregate_coll = openet.core.interpolate.aggregate_to_daily(
                 image_coll=scene_coll.select(['mask']),
-                start_date=start_date, end_date=end_date)
+                start_date=start_date,
+                end_date=end_date,
+            )
 
             # The following is needed because the aggregate collection can be
             #   empty if there are no scenes in the target date range but there
@@ -508,7 +525,8 @@ class Collection():
             #   bands will be which causes a non-homogenous image collection.
             aggregate_coll = aggregate_coll.merge(
                 ee.Image.constant(0).rename(['mask'])
-                    .set({'system:time_start': ee.Date(start_date).millis()}))
+                .set({'system:time_start': ee.Date(start_date).millis()})
+            )
 
         # Including count/mask causes problems in interpolate.daily() function.
         # Issues with mask being an int but the values need to be double.
@@ -522,18 +540,28 @@ class Collection():
         daily_coll = openet.core.interpolate.daily(
             target_coll=daily_et_ref_coll,
             source_coll=scene_coll.select(interp_vars),
-            interp_method=interp_method, interp_days=interp_days,
+            interp_method=interp_method,
+            interp_days=interp_days,
+            use_joins=use_joins,
+            compute_product=False,
         )
 
         # Compute ET from ET fraction and reference ET (if necessary)
-        if 'et' in variables or 'et_fraction' in variables:
+        # CGM - The conditional is needed if only interpolating NDVI
+        if ('et' in variables) or ('et_fraction' in variables):
             def compute_et(img):
                 """This function assumes reference ET and ET fraction are present"""
-                et_img = img.select(['et_fraction']) \
-                    .multiply(img.select(['et_reference']))
+                # Apply any resampling to the reference ET image before computing ET
+                et_ref_img = img.select(['et_reference'])
+                if (self.model_args['et_reference_resample'] and
+                        (self.model_args['et_reference_resample'] in ['bilinear', 'bicubic'])):
+                    et_ref_img = et_ref_img.resample(self.model_args['et_reference_resample'])
+
+                et_img = img.select(['et_fraction']).multiply(et_ref_img)
+
                 return img.addBands(et_img.rename('et'))
 
-        daily_coll = daily_coll.map(compute_et)
+            daily_coll = daily_coll.map(compute_et)
 
         interp_properties = {
             'cloud_cover_max': self.cloud_cover_max,
@@ -569,14 +597,24 @@ class Collection():
             for each time interval by separate mappable functions
 
             """
-            if 'et' in variables or 'et_fraction' in variables:
-                et_img = daily_coll.filterDate(agg_start_date, agg_end_date) \
+            if ('et' in variables) or ('et_fraction' in variables):
+                et_img = (
+                    daily_coll.filterDate(agg_start_date, agg_end_date)
                     .select(['et']).sum()
-            # if 'et_reference' in variables or 'et_fraction' in variables:
-                # et_reference_img = daily_et_ref_coll \
-                et_reference_img = daily_coll \
-                    .filterDate(agg_start_date, agg_end_date) \
+                )
+
+            if ('et_reference' in variables) or ('et_fraction' in variables):
+                et_reference_img = (
+                    daily_coll.filterDate(agg_start_date, agg_end_date)
                     .select(['et_reference']).sum()
+                )
+                if (self.model_args['et_reference_resample'] and
+                        (self.model_args['et_reference_resample'] in ['bilinear', 'bicubic'])):
+                    et_reference_img = (
+                        et_reference_img
+                        .setDefaultProjection(daily_et_ref_coll.first().projection())
+                        .resample(self.model_args['et_reference_resample'])
+                    )
 
             image_list = []
             if 'et' in variables:
@@ -585,26 +623,29 @@ class Collection():
                 image_list.append(et_reference_img.float())
             if 'et_fraction' in variables:
                 # Compute average et fraction over the aggregation period
-                image_list.append(
-                    et_img.divide(et_reference_img).rename(['et_fraction']).float())
+                image_list.append(et_img.divide(et_reference_img).rename(['et_fraction']).float())
             if 'ndvi' in variables:
                 # Compute average ndvi over the aggregation period
-                ndvi_img = daily_coll \
-                    .filterDate(agg_start_date, agg_end_date) \
+                ndvi_img = (
+                    daily_coll.filterDate(agg_start_date, agg_end_date)
                     .mean().select(['ndvi']).float()
+                )
                 image_list.append(ndvi_img)
             if 'count' in variables:
-                count_img = aggregate_coll \
-                    .filterDate(agg_start_date, agg_end_date) \
-                    .select(['mask']).count().rename('count').uint8()
+                count_img = (
+                    aggregate_coll.filterDate(agg_start_date, agg_end_date)
+                    .select(['mask']).reduce(ee.Reducer.count()).rename('count').uint8()
+                )
                 image_list.append(count_img)
 
-            return ee.Image(image_list) \
-                .set(interp_properties) \
+            return (
+                ee.Image(image_list)
+                .set(interp_properties)
                 .set({
-                'system:index': ee.Date(agg_start_date).format(date_format),
-                'system:time_start': ee.Date(agg_start_date).millis(),
-            })
+                    'system:index': ee.Date(agg_start_date).format(date_format),
+                    'system:time_start': ee.Date(agg_start_date).millis(),
+                })
+            )
 
         # Combine input, interpolated, and derived values
         if t_interval.lower() == 'daily':
@@ -617,7 +658,8 @@ class Collection():
                 return aggregate_image(
                     agg_start_date=agg_start_date,
                     agg_end_date=ee.Date(agg_start_date).advance(1, 'day'),
-                    date_format='YYYYMMdd')
+                    date_format='YYYYMMdd',
+                )
 
             return ee.ImageCollection(daily_coll.map(aggregate_daily))
 
@@ -628,14 +670,14 @@ class Collection():
                 while iter_dt < iter_end_dt:
                     yield iter_dt.strftime('%Y-%m-%d')
                     iter_dt += relativedelta(months=+1)
-
             month_list = ee.List(list(month_gen(start_dt, end_dt)))
 
             def aggregate_monthly(agg_start_date):
                 return aggregate_image(
                     agg_start_date=agg_start_date,
                     agg_end_date=ee.Date(agg_start_date).advance(1, 'month'),
-                    date_format='YYYYMM')
+                    date_format='YYYYMM',
+                )
 
             return ee.ImageCollection(month_list.map(aggregate_monthly))
 
@@ -645,22 +687,22 @@ class Collection():
                 while iter_dt < iter_end_dt:
                     yield iter_dt.strftime('%Y-%m-%d')
                     iter_dt += relativedelta(years=+1)
-
             year_list = ee.List(list(year_gen(start_dt, end_dt)))
 
             def aggregate_annual(agg_start_date):
                 return aggregate_image(
                     agg_start_date=agg_start_date,
                     agg_end_date=ee.Date(agg_start_date).advance(1, 'year'),
-                    date_format='YYYY')
+                    date_format='YYYY',
+                )
 
             return ee.ImageCollection(year_list.map(aggregate_annual))
 
         elif t_interval.lower() == 'custom':
             # Returning an ImageCollection to be consistent
             return ee.ImageCollection(aggregate_image(
-                agg_start_date=start_date, agg_end_date=end_date,
-                date_format='YYYYMMdd'))
+                agg_start_date=start_date, agg_end_date=end_date, date_format='YYYYMMdd',
+            ))
 
     def get_image_ids(self):
         """Return image IDs of the input images
@@ -669,10 +711,13 @@ class Collection():
         -------
         list
 
+        Notes
+        -----
+        This image list is based on the collection start and end dates and may
+        not include all of the images used for interpolation.
+
         """
         # CGM - Setting variables to None bypasses the Image class, so image_id
         #   is not set and merge indices must be removed from the system:index
-        return list(utils.getinfo(self._build(variables=[])
-                                  .aggregate_array('system:id')))
-        # return list(utils.getinfo(self._build(variables=['ndvi'])
-        #                           .aggregate_array('image_id')))
+        return list(utils.getinfo(self._build(variables=[]).aggregate_array('system:id')))
+        # return list(utils.getinfo(self._build(variables=['ndvi']).aggregate_array('image_id')))

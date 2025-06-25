@@ -7,6 +7,7 @@ Classes providing the main EEFlux API.
 
 import ee
 import openet.core.common
+from . import openet_utils
 from . import weather
 from . import common_products
 from . import surface_reflectance
@@ -82,17 +83,20 @@ class EEFlux(object):
     }
 
     # Allowed keyword arguments that can be passed during initialization
-    _ALLOWED_ARGS = {'_image_raw', '_image', '_toa_image', '_date', '_dem', '_instant_air_temperature',
-                     '_instant_reference_etr', '_instant_specific_humidity', '_instant_wind_speed_u',
-                     '_instant_wind_speed_v', '_instant_incoming_sw_clear_sky', '_daily_weather_series_user',
-                     '_land_use', '_land_use_mode', '_surface_reflectance', '_albedo', '_ndvi', '_net_radiation',
-                     '_soil_heat_flux', '_surface_temperature', '_daily_evaporation_bare_soil', '_aerodynamic_roughness',
-                     '_leaf_area_index', '_user_hot_cold_pixel', '_hot_pixel_etrf', '_cold_pixel_etrf',
-                     '_soil_wilting_point', '_soil_field_capacity', '_scale', '_bqa_mask', '_bqa_band',
-                     '_simple_cloud_score', '_cloud_mask', '_pixel_selection', '_ts_model', '_lapse_flat',
-                     '_lapse_mtn', '_czom_adj_coeff', '_wind_adj_coeff', '_leeward_adj_coeff', '_cpsi_coeff',
-                     '_tall_crops_toggle', '_tall_crops_zom_toggle', '_spatial_delapsing', '_conus_only',
-                     '_crop_type_coll_id'}
+    _ALLOWED_ARGS = {
+        '_image_raw', '_image', '_toa_image', '_date', '_dem', '_instant_air_temperature',
+        '_instant_reference_etr', '_instant_specific_humidity', '_instant_wind_speed_u',
+        '_instant_wind_speed_v', '_instant_incoming_sw_clear_sky', '_daily_weather_series_user',
+        '_land_use', '_land_use_mode', '_surface_reflectance', '_albedo', '_ndvi', '_net_radiation',
+        '_soil_heat_flux', '_surface_temperature', '_daily_evaporation_bare_soil', '_aerodynamic_roughness',
+        '_leaf_area_index', '_user_hot_cold_pixel', '_hot_pixel_etrf', '_cold_pixel_etrf',
+        '_soil_wilting_point', '_soil_field_capacity', '_scale', '_bqa_mask', '_bqa_band',
+        '_simple_cloud_score', '_cloud_mask', '_pixel_selection', '_ts_model', '_lapse_flat',
+        '_lapse_mtn', '_czom_adj_coeff', '_wind_adj_coeff', '_leeward_adj_coeff', '_cpsi_coeff',
+        '_tall_crops_toggle', '_tall_crops_zom_toggle', '_spatial_delapsing', '_conus_only',
+        '_crop_type_coll_id',
+        '_et_reference_source', '_et_reference_band', '_et_reference_resample', '_et_reference_factor',
+    }
 
     def __init__(
             self,
@@ -140,6 +144,10 @@ class EEFlux(object):
             spatial_delapsing=None,
             conus_only=None,
             crop_type_coll_id=None,
+            et_reference_source=None,
+            et_reference_band=None,
+            et_reference_factor=None,
+            et_reference_resample=None,
             **kwargs,
         ):
         """Initialize the EEFlux object.
@@ -219,6 +227,10 @@ class EEFlux(object):
         self._spatial_delapsing = spatial_delapsing
         self._conus_only = conus_only
         self._crop_type_coll_id = crop_type_coll_id
+        self._et_reference_source = et_reference_source
+        self._et_reference_band = et_reference_band
+        self._et_reference_factor = et_reference_factor
+        self._et_reference_resample = et_reference_resample
 
         # Args to __init__
         if kwargs:
@@ -1146,19 +1158,60 @@ class EEFlux(object):
 
     @lazy_property
     def et_fraction(self):
-        """Used as equivalent to etrf converted to etof for OpenET exports. Clamped to an ETrF of 2.0 for water
-        and 1.3 for all other land uses"""
-        et_fraction = self.etrf\
-            .select('etrf').min(2.0)\
-            .where(self.etrf.select('etrf').gt(1.3).And(self.land_use.neq(11)), 1.3) \
-            .multiply(self.instant_reference_etr.divide(self.instant_reference_eto))\
+        """Used for OpenET exports of the ETrF converted to EToF.
+        Clamped to an ETrF of 2.0 for water and 1.3 for all other land uses.
+        """
+        return (
+            self.etrf
+            .select('etrf').min(2.0)
+            .where(self.etrf.select('etrf').gt(1.3).And(self.land_use.neq(11)), 1.3)
+            .multiply(self.instant_reference_etr.divide(self.instant_reference_eto))
             .rename('et_fraction').max(0.0)
-        return et_fraction
+        )
 
     @lazy_property
     def et_reference(self):
-        """Used as equivalent to daily_reference_etr for OpenET exports"""
-        return self.daily_reference_etr.rename('et_reference')
+        """Used for OpenET exports of the input reference ET for the image date."""
+        if openet_utils.is_number(self._et_reference_source):
+            # Interpret numbers as constant images
+            # CGM - Should we use the ee_types here instead?
+            #   i.e. ee.ee_types.isNumber(self.et_reference_source)
+            et_reference_img = ee.Image.constant(self._et_reference_source)
+        elif type(self._et_reference_source) is str:
+            # Assume a string source is an image collection ID (not an image ID)
+            start_date = openet_utils.date_0utc(self._date)
+            et_reference_coll = (
+                ee.ImageCollection(self._et_reference_source)
+                .filterDate(start_date, start_date.advance(1, 'day'))
+                .select([self._et_reference_band])
+            )
+            et_reference_img = ee.Image(et_reference_coll.first())
+            if self._et_reference_resample in ['bilinear', 'bicubic']:
+                et_reference_img = et_reference_img.resample(self._et_reference_resample)
+        else:
+            raise ValueError(
+                f'unsupported et_reference_source: {self._et_reference_source}'
+            )
+
+        if self._et_reference_factor:
+            et_reference_img = et_reference_img.multiply(self._et_reference_factor)
+
+        return self.ndvi.multiply(0).add(et_reference_img).rename(['et_reference'])
+
+    @lazy_property
+    def et(self):
+        """Used for OpenET exports of the ETa computed from the input reference ET."""
+        return self.et_fraction.multiply(self.et_reference).rename('et').max(0.0)
+
+    # @lazy_property
+    # def et_reference(self):
+    #     """Used as equivalent to daily_reference_etr for OpenET exports"""
+    #     return self.daily_reference_etr.rename('et_reference')
+
+    # @lazy_property
+    # def et(self):
+    #     """Used as equivalent to eta for OpenET exports"""
+    #     return self.eta.select('eta').rename('et').max(0.0)
 
     @lazy_property
     def etrf_instant(self):
@@ -1172,13 +1225,6 @@ class EEFlux(object):
             .select('eta')\
             .set({'system:time_start': self._image_raw.get('system:time_start')})
         return eta
-
-    @lazy_property
-    def et(self):
-        """Used as equivalent to eta for OpenET exports"""
-        et = self.eta\
-            .select('eta').rename('et').max(0.0)
-        return et
 
     @lazy_property
     def etof(self):
@@ -1235,33 +1281,34 @@ class EEFlux(object):
         """Mask of all active pixels (based on the cloud mask)"""
         # Added the full cloud mask based on despeckling and dilation steps for OpenET exports
         # Explicit casting. Cloud mask is 1 for clouds, .eq(0) reverses that to set 1 for valid pixels for mask
-        mask = ee.Image(self.cloud_mask_openet).eq(0)
-
-        return mask\
-            .rename(['mask'])\
+        return (
+            ee.Image(self.cloud_mask_openet)
+            .eq(0)
+            .uint8()
+            .rename(['mask'])
             .set({
                 'system:index': self._image_raw.get('system:index'),
                 'system:time_start': self._image_raw.get('system:time_start'),
                 'image_id': self._image_raw.get('system:id')
-            }).uint8()
+            })
+        )
 
     @lazy_property
     def time(self):
         """Return an image of the 0 UTC time (in milliseconds)"""
-        date_0utc = ee.Date.fromYMD(
-            self._date.get('year'),
-            self._date.get('month'),
-            self._date.get('day')
-        ).millis().divide(1000).floor().multiply(1000)
-        # TODO: self.image below used to be self.mask but mask relies on etrf which slows things down.
-        return self.image.select('red')\
-            .double().multiply(0).add(date_0utc.millis())\
-            .rename(['time'])\
+        # NOTE: Using self.image below because self.mask relies on etrf which slows things down.
+        return (
+            self.image.select('red')
+            .double()
+            .multiply(0)
+            .add(openet_utils.date_0utc(self._date).millis().divide(1000).floor().multiply(1000))
+            .rename(['time'])
             .set({
                 'system:index': self._image_raw.get('system:index'),
                 'system:time_start': self._image_raw.get('system:time_start'),
                 'image_id': self._image_raw.get('system:id')
-        })
+            })
+        )
 
     @lazy_property
     def etrf_stats_props(self):
@@ -1481,6 +1528,7 @@ class EEFlux(object):
     @classmethod
     def from_landsat_c2_sr(cls, sr_image, cloudmask_args={}, **kwargs):
         """Returns an eeMETRIC Image instance from a Landsat Collection 2 SR image
+
         Parameters
         ----------
         image_id : str
@@ -1492,9 +1540,11 @@ class EEFlux(object):
             keyword arguments to pass through to cloud mask function
         kwargs : dict
             Keyword arguments to pass through to Image init function
+
         Returns
         -------
         Class instance of EEFlux
+
         """
         # Check if passing c2_lst_correct arguments
         if "c2_lst_correct" in kwargs.keys():
@@ -1542,37 +1592,38 @@ class EEFlux(object):
                           'ST_B10', 'QA_PIXEL'],
         })
 
-        output_bands = ['blue', 'green', 'red', 'nir', 'swir1', 'swir2',
-                        'thermal', 'QA_PIXEL']
-
-        def props(landsat):
-            return {'wb': wb[landsat]}
+        output_bands = ['blue', 'green', 'red', 'nir', 'swir1', 'swir2', 'thermal', 'QA_PIXEL']
 
         wb = {
             l4_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364],
             l5_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364],
             l7_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364],
             l8_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364],
-            l9_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364]
+            l9_spacecraft_id: [0.2545, 0.1486, 0.148, 0.31, 0.1025, 0, 0.0364],
         }
+
+        def props(landsat):
+            return {'wb': wb[landsat]}
 
         set_prop = ee.Dictionary({
             l4_spacecraft_id: props(l4_spacecraft_id),
             l5_spacecraft_id: props(l5_spacecraft_id),
             l7_spacecraft_id: props(l7_spacecraft_id),
             l8_spacecraft_id: props(l8_spacecraft_id),
-            l9_spacecraft_id: props(l8_spacecraft_id)})
+            l9_spacecraft_id: props(l8_spacecraft_id),
+        })
 
-        prep_image = sr_image \
-            .select(input_bands.get(spacecraft_id), output_bands) \
+        prep_image = (
+            sr_image
+            .select(input_bands.get(spacecraft_id), output_bands)
             .multiply([0.0000275, 0.0000275, 0.0000275, 0.0000275,
-                       0.0000275, 0.0000275, 0.00341802, 1]) \
+                       0.0000275, 0.0000275, 0.00341802, 1])
             .add([-0.2, -0.2, -0.2, -0.2, -0.2, -0.2, 149.0, 1])
+        )
 
         cloudmask_args = cls.set_default_cloudmask_args(cloudmask_args)
 
-        cloud_mask = openet.core.common.landsat_c2_sr_cloud_mask(
-                    sr_image, **cloudmask_args)
+        cloud_mask = openet.core.common.landsat_c2_sr_cloud_mask(sr_image, **cloudmask_args)
 
         cloud_mask = cloud_mask.Not().rename(['cloud_mask'])
 
@@ -1580,41 +1631,39 @@ class EEFlux(object):
         input_image = ee.Image(prep_image)
 
         # Apply the cloud mask and add properties
-        input_image = input_image \
-            .set({'system:index': sr_image.get('system:index'),
-                  'system:time_start': sr_image.get('system:time_start'),
-                  'system:id': sr_image.get('system:id'),
-                  }).set(set_prop.get(spacecraft_id))\
-            .copyProperties(sr_image)  # Copy properties from original image for necessary internal calculations
+        # Copy properties from original image for necessary internal calculations
+        input_image = (
+            input_image
+            .set({
+                'system:index': sr_image.get('system:index'),
+                'system:time_start': sr_image.get('system:time_start'),
+                'system:id': sr_image.get('system:id'),
+            })
+            .set(set_prop.get(spacecraft_id))
+            .copyProperties(sr_image)
+        )
 
         input_image = ee.Image(input_image)
         # Adjust sr image order to match wb coefficient order used for T1 so albedo function works correctly
         sr_image = input_image.select(['blue', 'green', 'red', 'nir', 'swir1', 'thermal', 'swir2'])
 
-        ndvi = sr_image.expression(
-            '(nir-red)/(nir+red)',
-            {
-                'nir': sr_image.select("nir"),
-                'red': sr_image.select("red")
-            }
-        ).rename(['ndvi']).clamp(-1, 1)
-
         if c2_lst_correct:
-            lst = openet.core.common.landsat_c2_sr_lst_correct(
-                sr_image, ndvi)
+            lst = openet.core.common.landsat_c2_sr_lst_correct(sr_image)
         else:
             lst = sr_image.select('thermal').rename('surface_temperature')
 
         # Instantiate the class
-        return cls(image=input_image,
-                   image_raw=sr_image_raw,
-                   toa_image=toa_image,
-                   surface_reflectance=sr_image,
-                   bqa_band=bqa_band,
-                   bqa_mask=cloud_mask,
-                   surface_temperature=lst,
-                   simple_cloud_score=simple_cloud_score,
-                   **kwargs)
+        return cls(
+            image=input_image,
+            image_raw=sr_image_raw,
+            toa_image=toa_image,
+            surface_reflectance=sr_image,
+            bqa_band=bqa_band,
+            bqa_mask=cloud_mask,
+            surface_temperature=lst,
+            simple_cloud_score=simple_cloud_score,
+            **kwargs
+        )
 
 
 class EEFluxFlat(EEFlux):
