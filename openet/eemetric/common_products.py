@@ -542,17 +542,13 @@ def calculate_land_use_global():
 
     :authors: Baburao Kamble, Doruk Ozturk, Philip Blankenau, Samuel Orlando Ortega Salazar
     """
-    global_land_use = ee.Image("ESA/GLOBCOVER_L4_200901_200912_V2_3").select(['landcover'])
+    global_land_use = ee.ImageCollection("ESA/WorldCover/v100").first()
 
-    # Unify the land use images by remapping the values
-    nlcd = [82, 81, 71, 71, 43, 41, 41, 42, 42, 43, 51, 51, 52, 71, 71,
-            90, 90, 95, 23, 31, 11, 12, 0]
+    # Remap ESA land use classes to NLCD
+    nlcd = [43, 52, 71, 82, 23, 31, 12, 11, 95, 73]
+    esa = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
-    esa = [11, 14, 20, 30, 40, 50, 60, 70, 90, 100, 110, 120, 130, 140, 150,
-           160, 170, 180, 190, 200, 210, 220, 230]
-
-    # remap the values
-    global_land_use = global_land_use.remap(esa, nlcd).rename(['landcover'])
+    global_land_use = (global_land_use.remap(esa, nlcd).rename(['landcover']))
 
     return global_land_use
 
