@@ -491,8 +491,13 @@ def calculate_land_use_usa(landsat_image, crop_type_coll):
     nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
     nlcd_year = (
         ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year'))
-        .max(1985).min(2023)
+        .max(ee.Date(nlcd_coll.aggregate_min('system:time_start')).get('year'))
+        .min(ee.Date(nlcd_coll.aggregate_max('system:time_start')).get('year'))
     )
+    # nlcd_year = (
+    #     ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year'))
+    #     .max(1985).min(2023)
+    # )
     us_land_use = (
         nlcd_coll
         .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
@@ -519,8 +524,13 @@ def calculate_land_use_usa_mode(landsat_image):
     nlcd_coll = ee.ImageCollection("projects/sat-io/open-datasets/USGS/ANNUAL_NLCD/LANDCOVER")
     nlcd_year = (
         ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year'))
-        .max(1985).min(2023)
+        .max(ee.Date(nlcd_coll.aggregate_min('system:time_start')).get('year'))
+        .min(ee.Date(nlcd_coll.aggregate_max('system:time_start')).get('year'))
     )
+    # nlcd_year = (
+    #     ee.Number(ee.Date(landsat_image.get('system:time_start')).get('year'))
+    #     .max(1985).min(2023)
+    # )
     nlcd_img = (
         nlcd_coll
         .filterDate(ee.Date.fromYMD(nlcd_year, 1, 1), ee.Date.fromYMD(nlcd_year.add(1), 1, 1))
