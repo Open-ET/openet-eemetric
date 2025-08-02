@@ -474,6 +474,7 @@ def merge_nlcd_crop_type_layers(landsat_image, nlcd_lyr, crop_type_coll):
                 .Or(filtered_crop_type.eq(45))
                 .Or(filtered_crop_type.eq(56))
                 .Or(filtered_crop_type.eq(69))
+                .Or(filtered_crop_type.eq(78))
             ),
         86,
     )
