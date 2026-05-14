@@ -257,6 +257,7 @@ class Collection:
                     .filterBounds(self.geometry)
                     .filterMetadata('CLOUD_COVER_LAND', 'less_than', self.cloud_cover_max)
                     .filterMetadata('CLOUD_COVER_LAND', 'greater_than', -0.5)
+                    .filterMetadata('PROCESSING_LEVEL', 'equals', 'L2SP')
                 )
 
                 # TODO: Check if PROCESSING_LEVEL needs to be filtered on
