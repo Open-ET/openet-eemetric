@@ -2,8 +2,6 @@
 OpenET - EEMETRIC
 =================
 
-**NOTICE: This code should not be distributed outside the OpenET developers' group.**
-
 EEMETRIC is an implementations of the METRIC model developed at the University of Idaho (Richard Allen, Ricardo Trezza, Clarence Robison, Masahiro Tasumi, Jeppe Kjaersgaard, Wenguang Zhao, Ayse Kilic).
 
 Installation
