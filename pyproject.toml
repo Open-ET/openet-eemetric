@@ -14,7 +14,8 @@ description = "Earth Engine based METRIC Model"
 readme = "README.rst"
 requires-python = ">=3.9"
 keywords = ["METRIC", "EEMETRIC", "OpenET", "Earth Engine", "Evapotranspiration", "Landsat"]
-# license = {file = "LICENSE.txt"}
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",

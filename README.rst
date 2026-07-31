@@ -2,7 +2,7 @@
 OpenET - EEMETRIC
 =================
 
-EEMETRIC is an implementations of the METRIC model developed at the University of Idaho (Richard Allen, Ricardo Trezza, Clarence Robison, Masahiro Tasumi, Jeppe Kjaersgaard, Wenguang Zhao, Ayse Kilic).
+EEMETRIC is an automated Google Earth Engine implementation of METRIC, a satellite-based surface energy balance model for estimating evapotranspiration.
 
 Installation
 ============
@@ -33,7 +33,11 @@ Each OpenET model should be stored in the "openet" folder (namespace).  The bene
 References
 ==========
 
+.. _references:
 
+.. [Allen2007a]
+ | Allen, R., Tasumi, M., & Trezza, R. (2007). Satellite-Based Energy Balance for Mapping Evapotranspiration with Internalized Calibration (METRIC)—Model. *Journal of Irrigation and Drainage Engineering*, 133(4), 380–394.
+ | `https://doi.org/10.1061/(ASCE)0733-9437(2007)133:4(380) <https://doi.org/10.1061/(ASCE)0733-9437(2007)133:4(380)>`__
 
 EEMETRIC Team
 =============
