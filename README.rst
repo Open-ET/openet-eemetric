@@ -42,8 +42,8 @@ References
 EEMETRIC Team
 =============
 
-- Original Co-Developers: Baburao Kamble, Charles Morton and Doruk Ozturk
-- Coding management and Evolution: University of Nebraska-Lincoln (Ayse Kilic, Peter ReVelle, Samuel Ortega-Salazar, Ian Ratcliffe, Phil Blankenau)
-- Coding management: University of Idaho (Richard Allen, Peter ReVelle)
-- Implementation Assistance: Desert Research Institute (Justin Huntington, Charles Morton)
-- Google Earth Engine Developer Advocate: Tyler Erickson
+- Original METRIC model developer: Dr. Rick Allen (University of Idaho)
+- Original eeMETRIC model co-developers: Baburao Kamble, Doruk Ozturk (University of Nebraska-Lincoln), and Charles Morton (Desert Research Institute)
+- Model code management and evolution: Dr. Rick Allen (University of Idaho), Dr. Ayse Kilic, Peter Revelle, Samuel Ortega-Salazar, Ian Ratcliffe, Phil Blankenau (University of Nebraska-Lincoln)
+- Model implementation assistance: Justin Huntington, Charles Morton (Desert Research Institute)
+Google Earth Engine Developer Advocate: Tyler Erickson
