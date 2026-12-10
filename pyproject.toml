@@ -1,6 +1,6 @@
 [project]
 name = "openet-eemetric"
-version = "0.21.0"
+version = "0.22.0"
 authors = [
     { name = "Peter ReVelle", email = "prevelle@gmail.com" },
     { name = "Rick Allen", email = "office@allen-engineering.com" },
@@ -12,7 +12,7 @@ maintainers = [
 ]
 description = "Earth Engine based METRIC Model"
 readme = "README.rst"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 keywords = ["METRIC", "EEMETRIC", "OpenET", "Earth Engine", "Evapotranspiration", "Landsat"]
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -21,8 +21,8 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "earthengine-api>=1.5.2",
-    "openet-core>=0.7.0",
+    "earthengine-api>=1.7.4",
+    "openet-core>=0.10.1",
     "openet-refet-gee>=0.2.0",
     "python-dateutil",
 ]
